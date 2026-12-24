@@ -6,9 +6,23 @@ import {defineConfig} from 'vite';
 
 export default defineConfig(() => {
   return {
+    base: '/3d-school/',
     plugins: [
       react(),
       tailwindcss(),
+      {
+        name: 'fix-gh-pages-asset-paths',
+        apply: 'build',
+        enforce: 'pre',
+        transform(code: string, id: string) {
+          if (id.includes('node_modules')) return null;
+          const replaced = code.replace(
+            /(["'`])\/(assets\/aistudio|src\/assets)\//g,
+            '$1/3d-school/$2/'
+          );
+          return replaced === code ? null : { code: replaced, map: null };
+        },
+      },
       // Copies src/assets into dist/ so root-relative URLs like
       // "/src/assets/images/..." (e.g. generate_image output) still resolve
       // in production builds. Do not remove.

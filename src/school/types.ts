@@ -1,0 +1,159 @@
+export type ViewpointId =
+  | 'center'
+  | 'boys_expo'
+  | 'lobby'
+  | 'avicenna'
+  | 'avicenna_inside'
+  | 'girls_yard'
+  | 'girls_expo'
+  | 'girls_passage'
+  | 'buffet'
+  | 'tech'
+  | 'highschool'
+  | 'basketball'
+  | 'futsal'
+  | 'mosque'
+  | 'basement';
+
+export type ActiveZone = 'outside' | 'lobby' | 'avicenna';
+
+export type LightingMode = 'iran-live' | 'morning' | 'sunny' | 'golden' | 'night';
+
+export type CameraMode = 'walk' | 'aerial';
+
+export type QualityMode = 'light' | 'high';
+
+export type PortalSequencePhase = 'idle' | 'opening' | 'suction' | 'welcome' | 'ready';
+
+export type StoryChapterId =
+  | 'boys_kids_tour'
+  | 'boys_sec_tour'
+  | 'girls_school_tour'
+  | 'enter_avicenna'
+  | 'sit_and_portal';
+
+export type SchoolDivision =
+  | 'boys-secondary'
+  | 'boys-kids'
+  | 'girls-secondary'
+  | 'girls-kids';
+
+export type ExhibitionPropType = 'laptop' | 'space' | 'lab' | 'diorama' | 'engineering';
+
+export interface ProjectHighlight {
+  id: string;
+  title: string;
+  description: string;
+}
+
+export interface ProjectCreator {
+  fullName: string;
+  monogram: string;
+  gradeAndMajor: string;
+  festivalSection: string;
+  role: string;
+  bio: string;
+}
+
+export interface ExhibitionProject {
+  id: string;
+  slug: string;
+  title: string;
+  subtitle: string;
+  category: string;
+  categoryLabel: string;
+  gradeLevel: string;
+  schoolDivision: SchoolDivision;
+  badgeLabel: string;
+  author: string;
+  detailHeading: string;
+  detailHook: string;
+  overviewParagraphs: string[];
+  highlights: ProjectHighlight[];
+  capabilities: string[];
+  creator: ProjectCreator;
+  primaryHex: string;
+  secondaryHex: string;
+  propType: ExhibitionPropType;
+}
+
+export interface ExhibitionBoothPlacement {
+  index: number;
+  project: ExhibitionProject;
+  x: number;
+  z: number;
+  /** Y-axis rotation in radians: +PI/2 faces East (+X), -PI/2 faces West (-X). */
+  facing: number;
+  rowId: string;
+}
+
+export interface ExhibitionArchwayConfig {
+  id: string;
+  division: SchoolDivision;
+  title: string;
+  subtitle: string;
+  xLeft: number;
+  xRight: number;
+  z: number;
+  primaryHex: string;
+  accentHex: string;
+}
+
+export interface ViewpointConfig {
+  id: ViewpointId;
+  label: string;
+  pos: [number, number];
+  yaw: number;
+  pitch: number;
+}
+
+export interface SeatPoint {
+  id: number;
+  row: number;
+  col: number;
+  side: 'north' | 'south';
+  x: number;
+  y: number;
+  z: number;
+  aisleX: number;
+  aisleZ: number;
+  yaw: number;
+}
+
+export interface AABBCollider {
+  id: string;
+  minX: number;
+  maxX: number;
+  minZ: number;
+  maxZ: number;
+  /** Optional height cap — if the player is standing above this Y, they can pass over (used for stairs/curbs). */
+  maxY?: number;
+  /** Optional minimum Y — if the player is below this Y, collider applies (default 0). */
+  minY?: number;
+}
+
+export interface StructuralBox {
+  id: string;
+  minX: number;
+  maxX: number;
+  minY: number;
+  maxY: number;
+  minZ: number;
+  maxZ: number;
+  category: 'building' | 'wall' | 'kiosk' | 'prop' | 'tree';
+}
+
+export interface WalkableZone {
+  id: string;
+  minX: number;
+  maxX: number;
+  minZ: number;
+  maxZ: number;
+  heightAt: (x: number, z: number) => number;
+}
+
+export interface MoveResult {
+  x: number;
+  z: number;
+  groundY: number;
+}

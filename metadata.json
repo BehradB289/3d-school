@@ -1,0 +1,6 @@
+{
+  "name": "مدل سه‌بعدی دبیرستان علوم پزشکی شیراز",
+  "description": "بازدید سه‌بعدی تعاملی، سبک و دقیق از فضای حیاط، ساختمان‌ها، زمین‌های ورزشی، بوفه و نمازخانه دبیرستان دوره اول پسرانه علوم پزشکی شیراز.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

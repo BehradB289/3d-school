@@ -194,6 +194,23 @@ export function buildSadraHall(
   soffitBox.position.set(-18.4, CEIL_Y - 0.18, MAX_Z - 0.22);
   group.add(soffitBox);
 
+  // Physical dual-rocker wall light switch plate on the West (handle) side of the doorway (X = -17.65)
+  const switchPlate = new THREE.Mesh(
+    new THREE.BoxGeometry(0.16, 0.16, 0.022),
+    new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.38, metalness: 0.05 })
+  );
+  switchPlate.position.set(-17.65, FLOOR_Y + 1.24, MAX_Z - 0.015);
+  group.add(switchPlate);
+  [-0.032, 0.032].forEach((ox) => {
+    const rocker = new THREE.Mesh(
+      new THREE.BoxGeometry(0.044, 0.075, 0.018),
+      new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.42 })
+    );
+    rocker.position.set(-17.65 + ox, FLOOR_Y + 1.24, MAX_Z - 0.028);
+    rocker.rotation.x = 0.16;
+    group.add(rocker);
+  });
+
   // Two-Tier Stepped Knauf Gypsum Drop Ceiling (Exact match to Photos 097..100!)
   const outerCeil = new THREE.Mesh(new THREE.BoxGeometry(ROOM_W + 0.1, 0.08, ROOM_D + 0.1), ceilingWhiteMat);
   outerCeil.position.set(CX, CEIL_Y + 0.04, CZ);

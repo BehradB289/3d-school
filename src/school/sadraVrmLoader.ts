@@ -40,8 +40,10 @@ export const SADRA_CHARACTERS: SadraCharacterConfig[] = [
     skinColor: 0xe8be9e,
     hairColor: 0x1c1917,
     waypoints: [
-      [-16.2, -37.2],
-      [-15.45, -37.65],
+      [-16.2, -35.85],
+      [-16.2, -37.38],
+      [-17.65, -37.45],
+      [-16.15, -38.65],
       [-15.75, -42.05],
     ],
     finalPose: 'standing',
@@ -228,7 +230,9 @@ const TABLE_TOP_Y = -1.4 + 0.76 + 0.025;
 const DOOR_CORRIDOR_Z = -35.85;
 const DOOR_ENTRY_X = -16.2;
 const DOOR_ENTRY_Z = -37.38;
-const LIGHT_SWITCH_POS: [number, number] = [-15.35, -37.55];
+// Light switch sits on the handle (West) side of the doorway, 2m+ clear of the open East-hinged door leaf & clear of squad lanes!
+const LIGHT_SWITCH_POS: [number, number] = [-17.65, -37.45];
+const COMMANDER_REENTRY_AISLE: [number, number] = [-16.15, -38.65];
 
 interface CandidateChair {
   x: number;
@@ -349,6 +353,7 @@ export function computeBriefingLayoutForSeat(seat: SeatPoint): SadraSeatBriefing
         [DOOR_ENTRY_X, DOOR_CORRIDOR_Z],
         [DOOR_ENTRY_X, DOOR_ENTRY_Z],
         LIGHT_SWITCH_POS,
+        COMMANDER_REENTRY_AISLE,
         commanderStandPos,
       ],
       finalPose: 'standing',
@@ -542,6 +547,7 @@ export class SadraCharacterActor {
   private readonly floorY = -1.4;
   private activeWaypoints: Array<[number, number]>;
   public activeFinalPose: 'standing' | 'seated';
+  public switchWaypointIndex: number | undefined;
   private activeFinalYaw: number;
 
   private walkDistance = 0;
@@ -588,6 +594,7 @@ export class SadraCharacterActor {
     this.activeWaypoints = station.waypoints;
     this.activeFinalPose = station.finalPose;
     this.activeFinalYaw = station.finalYaw;
+    this.switchWaypointIndex = station.switchWaypointIndex;
     this.rebuildPathMetrics();
   }
 
@@ -703,7 +710,12 @@ export class SadraCharacterActor {
     this.container.position.z = z;
     this.container.position.y = expDamp(this.container.position.y, targetContainerY, 7.0, dt);
 
-    const targetYaw = arrivedFinal ? this.activeFinalYaw : desiredYaw;
+    // Face the South wall light switch (angled slightly inward) while waiting/flipping it!
+    const targetYaw = arrivedFinal
+      ? this.activeFinalYaw
+      : arrivedAtTarget
+        ? -0.22
+        : desiredYaw;
     this.currentYaw = dampAngle(this.currentYaw, targetYaw, 9.5, dt);
     this.container.rotation.y = this.currentYaw;
 

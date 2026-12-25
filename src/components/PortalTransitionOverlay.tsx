@@ -53,9 +53,9 @@ export const PortalTransitionOverlay: React.FC<PortalTransitionOverlayProps> = (
     };
   }, [seatedSeat, portalPhase]);
 
-  if (!seatedSeat) return null;
+  if (!seatedSeat || seatedSeat.triggersSadraMission) return null;
 
-  // Normal campus chairs & benches (Sadra Hall, Basement, Lobby, Courtyards): clean stand-up HUD bar, NO portal!
+  // Normal campus chairs & benches (Basement, Lobby, Courtyards): clean stand-up HUD bar, NO portal!
   if (portalPhase === 'idle') {
     return (
       <div

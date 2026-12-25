@@ -27,6 +27,59 @@ export type QualityMode = 'light' | 'high';
 
 export type PortalSequencePhase = 'idle' | 'opening' | 'suction' | 'welcome' | 'ready';
 
+export type SadraMissionPhase =
+  | 'idle'
+  | 'entering'
+  | 'briefing'
+  | 'launch_ready'
+  | 'launching'
+  | 'victory';
+
+export type SadraProjectorMode =
+  | 'standby'
+  | 'alert'
+  | 'tracking'
+  | 'armed'
+  | 'strike'
+  | 'victory';
+
+export interface SadraDialogueBeat {
+  id: string;
+  speakerId: string;
+  speakerName: string;
+  speakerRole: string;
+  callsign: string;
+  accentHex: string;
+  text: string;
+  projectorMode: SadraProjectorMode;
+  durationSec: number;
+}
+
+export interface SadraMissionSnapshot {
+  phase: SadraMissionPhase;
+  beatIndex: number;
+  totalBeats: number;
+  currentBeat: SadraDialogueBeat | null;
+  launchProgress: number;
+  vrmLoadedCount: number;
+}
+
+export interface ExhibitionProgressState {
+  points: number;
+  viewedBoothIds: string[];
+  gatesEnabled: boolean;
+  legendAwarded: boolean;
+}
+
+export interface HallLockInfo {
+  hall: 'avicenna' | 'sadra';
+  requiredPoints: number;
+  currentPoints: number;
+  remainingPoints: number;
+  title: string;
+  message: string;
+}
+
 export type StoryChapterId =
   | 'boys_kids_tour'
   | 'boys_sec_tour'
@@ -128,6 +181,8 @@ export interface SeatPoint {
   sitEyeHeight?: number;
   /** True only for Avicenna Hall seats that trigger the 3-Act Stage Portal Vortex sequence. */
   triggersPortal?: boolean;
+  /** True for Sadra Conference Hall seats that trigger the Warzone-style Tactical Briefing Mission. */
+  triggersSadraMission?: boolean;
 }
 
 export interface AABBCollider {

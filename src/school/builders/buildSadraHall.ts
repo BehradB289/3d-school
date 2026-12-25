@@ -1,8 +1,27 @@
 import * as THREE from 'three';
 import { buildSeatHitboxMesh } from '../geometryHelpers';
 import type { SchoolMaterials } from '../materials';
+import { createSadraProjectorScreen, type SadraProjectorScreen } from '../sadraProjectorCanvas';
+import { createSadraActorSquad, type SadraActorSquad } from '../sadraVrmLoader';
 import type { SchoolTextures } from '../textures';
 import type { LightSlotConfig, SeatPoint } from '../types';
+
+export interface SadraBriefingRig {
+  projectorScreen: SadraProjectorScreen;
+  whiteboardMat: THREE.MeshStandardMaterial;
+  projectorBeamMesh: THREE.Mesh;
+  projectorBeamMat: THREE.MeshBasicMaterial;
+  projectorLensMat: THREE.MeshStandardMaterial;
+  warmCoveMat: THREE.MeshStandardMaterial;
+  downlightMat: THREE.MeshStandardMaterial;
+  deskScreenMat: THREE.MeshStandardMaterial;
+  launchConsoleGroup: THREE.Group;
+  launchButtonMesh: THREE.Mesh;
+  launchButtonMat: THREE.MeshStandardMaterial;
+  launchRingMat: THREE.MeshBasicMaterial;
+  actorSquad: SadraActorSquad;
+  whiteboardTargetPos: [number, number, number];
+}
 
 export interface SadraHallResult {
   group: THREE.Group;
@@ -10,6 +29,7 @@ export interface SadraHallResult {
   lightConfigs: LightSlotConfig[];
   seats: SeatPoint[];
   seatHitboxMesh: THREE.InstancedMesh | null;
+  briefingRig: SadraBriefingRig;
 }
 
 /**
@@ -395,6 +415,7 @@ export function buildSadraHall(
       label,
       sitEyeHeight: 1.06,
       triggersPortal: false,
+      triggersSadraMission: true,
     });
   };
 
@@ -451,6 +472,7 @@ export function buildSadraHall(
       label: 'صندلی مهمان سالن صدرا',
       sitEyeHeight: 1.04,
       triggersPortal: false,
+      triggersSadraMission: true,
     });
   };
 
@@ -533,39 +555,75 @@ export function buildSadraHall(
   group.add(headAc);
 
   // =========================================================================
-  // 7. EAST FOOT WALL: WHITEBOARD, PROJECTOR, CLOCK, BANNERS & CREDENZA + PLANTS (Photos 099 & 100!)
+  // 7. EAST FOOT WALL: DYNAMIC PROJECTOR WHITEBOARD, VOLUMETRIC BEAM, CLOCK, BANNERS & CREDENZA
   // =========================================================================
-  // Large Framed Whiteboard centered on East Wall
-  const wbFrame = new THREE.Mesh(new THREE.BoxGeometry(0.05, 1.18, 2.34), M.chrome);
-  wbFrame.position.set(MAX_X - 0.03, FLOOR_Y + 1.48, CZ + 0.15);
+  const projectorScreen = createSadraProjectorScreen();
+  const whiteboardMat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    map: projectorScreen.texture,
+    emissive: 0xffffff,
+    emissiveMap: projectorScreen.texture,
+    emissiveIntensity: 0.06,
+    roughness: 0.22,
+    metalness: 0.04,
+  });
+
+  // Large Framed Tactical Whiteboard centered on East Wall
+  const wbFrame = new THREE.Mesh(new THREE.BoxGeometry(0.05, 1.32, 2.58), M.chrome);
+  wbFrame.position.set(MAX_X - 0.03, FLOOR_Y + 1.46, CZ + 0.15);
   group.add(wbFrame);
-  const wbSurface = new THREE.Mesh(
-    new THREE.PlaneGeometry(2.24, 1.08),
-    new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.2, metalness: 0.04 })
-  );
+  const wbSurface = new THREE.Mesh(new THREE.PlaneGeometry(2.46, 1.22), whiteboardMat);
   wbSurface.rotation.y = -Math.PI / 2;
-  wbSurface.position.set(MAX_X - 0.06, FLOOR_Y + 1.48, CZ + 0.15);
+  wbSurface.position.set(MAX_X - 0.062, FLOOR_Y + 1.46, CZ + 0.15);
   group.add(wbSurface);
 
-  // Ceiling-Mounted White Short-Throw Projector directly in front of the Whiteboard
+  // Ceiling-Mounted White Short-Throw Projector + Glowing Lens + Volumetric Cyan/Amber Light Cone
   const projMount = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.22, 8), M.whiteMetal);
   projMount.position.set(MAX_X - 0.65, CEIL_Y - 0.11, CZ + 0.15);
   group.add(projMount);
   const projBody = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.09, 0.34), M.whiteMetal);
   projBody.position.set(MAX_X - 0.65, CEIL_Y - 0.24, CZ + 0.15);
   group.add(projBody);
+  const projectorLensMat = new THREE.MeshStandardMaterial({
+    color: 0x38bdf8,
+    emissive: 0x38bdf8,
+    emissiveIntensity: 0.2,
+    roughness: 0.15,
+  });
+  const projLens = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.038, 0.04, 12), projectorLensMat);
+  projLens.rotation.z = Math.PI / 2;
+  projLens.position.set(MAX_X - 0.5, CEIL_Y - 0.24, CZ + 0.15);
+  group.add(projLens);
 
-  // Round Wall Clock above Whiteboard + Flanking Gold & Blue Persian Banners (Photos 099 & 100!)
-  const clockRim = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.045, 22), M.whiteMetal);
+  // Volumetric Projector Light Cone shining from ceiling projector straight onto the East Whiteboard
+  const projectorBeamMat = new THREE.MeshBasicMaterial({
+    color: 0x38bdf8,
+    transparent: true,
+    opacity: 0,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+  const beamGeo = new THREE.ConeGeometry(0.95, 1.32, 4, 1, true);
+  beamGeo.rotateY(Math.PI / 4);
+  const projectorBeamMesh = new THREE.Mesh(beamGeo, projectorBeamMat);
+  projectorBeamMesh.position.set(MAX_X - 0.34, FLOOR_Y + 1.88, CZ + 0.15);
+  projectorBeamMesh.rotation.z = -0.52;
+  projectorBeamMesh.scale.set(0.55, 0.95, 1.12);
+  projectorBeamMesh.visible = false;
+  group.add(projectorBeamMesh);
+
+  // Round Wall Clock neatly above-left of Whiteboard (clear of projector beam & board frame!)
+  const clockRim = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.045, 22), M.whiteMetal);
   clockRim.rotation.z = Math.PI / 2;
-  clockRim.position.set(MAX_X - 0.04, FLOOR_Y + 2.2, CZ - 0.55);
+  clockRim.position.set(MAX_X - 0.04, FLOOR_Y + 2.46, CZ - 1.38);
   group.add(clockRim);
   const clockFace = new THREE.Mesh(
-    new THREE.CircleGeometry(0.19, 22),
+    new THREE.CircleGeometry(0.155, 22),
     new THREE.MeshStandardMaterial({ color: 0xffffff, map: T.wallClock, roughness: 0.3 })
   );
   clockFace.rotation.y = -Math.PI / 2;
-  clockFace.position.set(MAX_X - 0.068, FLOOR_Y + 2.2, CZ - 0.55);
+  clockFace.position.set(MAX_X - 0.068, FLOOR_Y + 2.46, CZ - 1.38);
   group.add(clockFace);
 
   const goldBanner = new THREE.Mesh(
@@ -659,7 +717,68 @@ export function buildSadraHall(
   }
 
   // =========================================================================
-  // 9. BALANCED UNSHADOWED EXECUTIVE CONFERENCE LIGHTING (4 Crisp Warm-Neutral Pooled Slots)
+  // 9. 3D TACTICAL RED MISSILE LAUNCH CONSOLE (Appears on Desk in front of Player!) & 5-AGENT VRM SQUAD
+  // =========================================================================
+  const launchConsoleGroup = new THREE.Group();
+  launchConsoleGroup.name = 'sadra_missile_launch_console';
+  launchConsoleGroup.position.set(CX, FLOOR_Y + TABLE_H + 0.03, CZ);
+  launchConsoleGroup.visible = false;
+
+  const consoleBase = new THREE.Mesh(
+    new THREE.BoxGeometry(0.46, 0.08, 0.34),
+    new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.35, metalness: 0.62 })
+  );
+  consoleBase.position.y = 0.04;
+  launchConsoleGroup.add(consoleBase);
+
+  const hazardTrim = new THREE.Mesh(
+    new THREE.BoxGeometry(0.48, 0.022, 0.36),
+    new THREE.MeshStandardMaterial({
+      color: 0xf59e0b,
+      emissive: 0xd97706,
+      emissiveIntensity: 0.55,
+      roughness: 0.3,
+    })
+  );
+  hazardTrim.position.y = 0.015;
+  launchConsoleGroup.add(hazardTrim);
+
+  const buttonCollar = new THREE.Mesh(new THREE.CylinderGeometry(0.115, 0.128, 0.04, 24), M.chrome);
+  buttonCollar.position.set(0, 0.095, 0);
+  launchConsoleGroup.add(buttonCollar);
+
+  const launchButtonMat = new THREE.MeshStandardMaterial({
+    color: 0xef4444,
+    emissive: 0xdc2626,
+    emissiveIntensity: 1.5,
+    roughness: 0.2,
+    metalness: 0.15,
+  });
+  const launchButtonMesh = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.092, 0.096, 0.065, 24),
+    launchButtonMat
+  );
+  launchButtonMesh.name = 'sadra_red_launch_button';
+  launchButtonMesh.position.set(0, 0.135, 0);
+  launchConsoleGroup.add(launchButtonMesh);
+
+  const launchRingMat = new THREE.MeshBasicMaterial({
+    color: 0xef4444,
+    transparent: true,
+    opacity: 0.72,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+  const launchRing = new THREE.Mesh(new THREE.RingGeometry(0.14, 0.19, 28), launchRingMat);
+  launchRing.rotation.x = -Math.PI / 2;
+  launchRing.position.set(0, 0.09, 0);
+  launchConsoleGroup.add(launchRing);
+  group.add(launchConsoleGroup);
+
+  const actorSquad = createSadraActorSquad(group);
+
+  // =========================================================================
+  // 10. BALANCED UNSHADOWED EXECUTIVE CONFERENCE LIGHTING (4 Crisp Warm-Neutral Pooled Slots)
   // =========================================================================
   [MIN_X + 2.3, MIN_X + 6.1, MIN_X + 9.9, MIN_X + 13.7].forEach((lx) => {
     lightConfigs.push({
@@ -673,5 +792,22 @@ export function buildSadraHall(
     });
   });
 
-  return { group, walkableMeshes, lightConfigs, seats, seatHitboxMesh };
+  const briefingRig: SadraBriefingRig = {
+    projectorScreen,
+    whiteboardMat,
+    projectorBeamMesh,
+    projectorBeamMat,
+    projectorLensMat,
+    warmCoveMat,
+    downlightMat,
+    deskScreenMat: screenMat,
+    launchConsoleGroup,
+    launchButtonMesh,
+    launchButtonMat,
+    launchRingMat,
+    actorSquad,
+    whiteboardTargetPos: [MAX_X - 0.08, FLOOR_Y + 1.46, CZ + 0.15],
+  };
+
+  return { group, walkableMeshes, lightConfigs, seats, seatHitboxMesh, briefingRig };
 }

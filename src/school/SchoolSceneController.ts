@@ -16,7 +16,7 @@ import {
 } from './builders/buildMainBuildings';
 import { buildMainInterior } from './builders/buildMainInterior';
 import { buildMosqueAndWest } from './builders/buildMosqueAndWest';
-import { buildSadraHall } from './builders/buildSadraHall';
+import { buildSadraHall, type SadraBriefingRig } from './builders/buildSadraHall';
 import { buildSouthEastZone } from './builders/buildSouthEastZone';
 import { buildSportsAndProps } from './builders/buildSportsAndProps';
 import { buildTrees } from './builders/buildTrees';
@@ -30,7 +30,7 @@ import {
   getTehranTimeInfo,
   type TehranTimeInfo,
 } from './iranTimeLighting';
-import { PLAYER_EYE_HEIGHT, VIEWPOINTS } from './layoutData';
+import { CAMPUS_COLLIDERS, PLAYER_EYE_HEIGHT, VIEWPOINTS } from './layoutData';
 import { createSchoolMaterials, type SchoolMaterials } from './materials';
 import {
   computeBidirectionalDoorStep,
@@ -41,6 +41,15 @@ import {
   type PortalVisibilityResult,
 } from './physics';
 import {
+  canEnterAvicenna,
+  canEnterSadra,
+  createDefaultProgress,
+  getActiveGateColliders,
+  getHallLockInfo,
+} from './progression';
+import { sadraAudio } from './sadraAudio';
+import { SADRA_DIALOGUE_BEATS } from './sadraVrmLoader';
+import {
   evaluateStoryProgress,
   getStoryPathPoints,
   sampleDashedPath,
@@ -49,13 +58,19 @@ import {
 } from './storyline';
 import { createSchoolTextures, type SchoolTextures } from './textures';
 import type {
+  AABBCollider,
   ActiveZone,
   CameraMode,
+  ExhibitionProgressState,
   ExhibitionProject,
+  HallLockInfo,
   LightingMode,
   LightSlotConfig,
   PortalSequencePhase,
   QualityMode,
+  SadraMissionPhase,
+  SadraMissionSnapshot,
+  SadraProjectorMode,
   SeatPoint,
   ViewpointId,
 } from './types';
@@ -89,6 +104,9 @@ export interface SceneCallbacks {
   onProjectHover?: (project: ExhibitionProject | null) => void;
   onStoryChapterChange?: (chapterIndex: number) => void;
   onIranTimeUpdate?: (info: TehranTimeInfo) => void;
+  onHallLocked?: (info: HallLockInfo) => void;
+  onSadraMissionChange?: (snapshot: SadraMissionSnapshot) => void;
+  onSadraVictory?: () => void;
 }
 
 export class SchoolSceneController {
@@ -143,6 +161,12 @@ export class SchoolSceneController {
   private avicennaBackDoorBackdrop: THREE.Mesh | null = null;
   private stageScreenMat: THREE.MeshStandardMaterial | null = null;
   private portalRig: AvicennaPortalRig | null = null;
+  private sadraBriefingRig: SadraBriefingRig | null = null;
+
+  // Score-Gate Progression & Active Colliders (Avicenna 50pts, Sadra 100pts — toggleable from Settings!)
+  private progressState: ExhibitionProgressState = createDefaultProgress();
+  private activeColliders: AABBCollider[] = [...CAMPUS_COLLIDERS];
+  private lastLockNoticeMs = 0;
 
   // Fixed 5-Slot Zero-Recompile Pooled Interior PointLight Rig (NUM_POINT_LIGHTS stays constant = 5 forever!)
   private readonly lightPool: THREE.PointLight[] = [];
@@ -152,8 +176,20 @@ export class SchoolSceneController {
   private basementLightConfigs: LightSlotConfig[] = [];
   private sadraLightConfigs: LightSlotConfig[] = [];
   private avicennaDimFactor = 1.0;
+  private sadraDimFactor = 1.0;
+  private sadraProjectorLightIntensity = 0;
+  private sadraProjectorLightColor = 0x38bdf8;
   private portalLightIntensity = 0;
   private currentZone: ActiveZone = 'outside';
+
+  // Sadra Hall Warzone-Style 5-Act Tactical Briefing Mission State
+  private sadraMissionPhase: SadraMissionPhase = 'idle';
+  private sadraMissionTime = 0;
+  private sadraBeatIndex = 0;
+  private sadraBeatElapsed = 0;
+  private sadraLaunchElapsed = 0;
+  private readonly sadraCameraTargetPos = new THREE.Vector3(-23.2, -1.4 + 1.14, -40.4);
+  private sadraLastSnapshotKey = '';
 
   private walkableSurfaces: THREE.Object3D[] = [];
   private targetRing!: THREE.Mesh;
@@ -290,6 +326,15 @@ export class SchoolSceneController {
         'ArrowRight',
       ].includes(e.code);
 
+      if (this.sadraMissionPhase !== 'idle') {
+        if (e.code === 'Escape') {
+          this.standUp();
+        } else if (e.code === 'Space' && this.sadraMissionPhase === 'launch_ready') {
+          this.triggerSadraLaunch();
+        }
+        return;
+      }
+
       if (isMoveKey) {
         this.autoTarget = null;
         if (this.seatedSeat) {
@@ -323,6 +368,9 @@ export class SchoolSceneController {
         this.lastPointerX = e.clientX;
         this.lastPointerY = e.clientY;
 
+        // Lock camera during Sadra Warzone cinematic briefing!
+        if (this.sadraMissionPhase !== 'idle') return;
+
         if (this.mode === 'walk') {
           this.targetYaw -= dx * 0.0042;
           this.targetPitch = Math.max(-0.62, Math.min(0.68, this.targetPitch - dy * 0.0036));
@@ -349,6 +397,13 @@ export class SchoolSceneController {
       this.activePointerId = null;
       const dragDist = Math.hypot(e.clientX - this.pointerDownX, e.clientY - this.pointerDownY);
       if (dragDist < 7) {
+        // Priority 0: Clicking the physical 3D red launch button on Sadra desk fires the missile!
+        if (this.sadraMissionPhase === 'launch_ready' && this.tryClickSadraLaunchButton(e.clientX, e.clientY)) {
+          return;
+        }
+        if (this.sadraMissionPhase !== 'idle') {
+          return;
+        }
         // Priority 1: Clicking any of the 50 3D project exhibition booths opens its detail modal!
         if (this.trySelectProjectAtPointer(e.clientX, e.clientY)) {
           return;
@@ -440,6 +495,9 @@ export class SchoolSceneController {
     add(this.basementSlidingDoors?.northLeaf);
     add(this.basementSlidingDoors?.southLeaf);
     add(this.sadraDoor?.pivot);
+    add(this.sadraBriefingRig?.actorSquad.group);
+    add(this.sadraBriefingRig?.launchConsoleGroup);
+    add(this.sadraBriefingRig?.projectorBeamMesh);
     return dyn;
   }
 
@@ -645,6 +703,7 @@ export class SchoolSceneController {
       const sadraRes = buildSadraHall(this.textures, this.materials);
       this.sadraGroup = sadraRes.group;
       this.sadraLightConfigs = sadraRes.lightConfigs;
+      this.sadraBriefingRig = sadraRes.briefingRig;
       this.scene.add(this.sadraGroup);
       this.walkableSurfaces.push(...sadraRes.walkableMeshes);
 
@@ -939,9 +998,20 @@ export class SchoolSceneController {
 
     if (vis.zone === 'sadra') {
       for (let i = 0; i < Math.min(4, this.sadraLightConfigs.length); i++) {
-        slots[i] = this.sadraLightConfigs[i];
+        const base = this.sadraLightConfigs[i];
+        slots[i] = { ...base, intensity: base.intensity * this.sadraDimFactor };
       }
-      if (vis.showBasement && this.basementLightConfigs[3]) {
+      if (this.sadraProjectorLightIntensity > 0.02) {
+        slots[4] = {
+          x: -16.15,
+          y: 0.15,
+          z: -40.25,
+          color: this.sadraProjectorLightColor,
+          intensity: this.sadraProjectorLightIntensity,
+          distance: 15.0,
+          decay: 1.35,
+        };
+      } else if (vis.showBasement && this.basementLightConfigs[3]) {
         slots[4] = this.basementLightConfigs[3];
       }
     } else if (vis.zone === 'basement') {
@@ -1074,9 +1144,9 @@ export class SchoolSceneController {
 
     const nextZone = vis.zone;
     if (nextZone === 'sadra') {
-      this.targetSunIntensity = 0.06;
-      this.targetHemiIntensity = 0.34;
-      this.targetFillIntensity = 0.08;
+      this.targetSunIntensity = 0.06 * this.sadraDimFactor;
+      this.targetHemiIntensity = 0.09 + 0.25 * this.sadraDimFactor;
+      this.targetFillIntensity = 0.08 * this.sadraDimFactor;
     } else if (nextZone === 'basement') {
       this.targetSunIntensity = 0.09;
       this.targetHemiIntensity = 0.38;
@@ -1367,12 +1437,302 @@ export class SchoolSceneController {
     this.callbacks.onPortalPhaseChange?.('idle');
   }
 
+  public setProgressState(progress: ExhibitionProgressState): void {
+    this.progressState = progress;
+    this.activeColliders = [...CAMPUS_COLLIDERS, ...getActiveGateColliders(progress)];
+  }
+
+  private emitSadraMissionSnapshot(force = false): void {
+    const currentBeat =
+      this.sadraMissionPhase === 'briefing'
+        ? SADRA_DIALOGUE_BEATS[this.sadraBeatIndex] ?? null
+        : null;
+    const launchProgress =
+      this.sadraMissionPhase === 'launching'
+        ? Math.min(1, this.sadraLaunchElapsed / 4.2)
+        : this.sadraMissionPhase === 'victory'
+          ? 1
+          : 0;
+    const vrmLoadedCount = this.sadraBriefingRig?.actorSquad.getVrmLoadedCount() ?? 0;
+    const roundedLaunch = Math.round(launchProgress * 25);
+    const key = `${this.sadraMissionPhase}|${this.sadraBeatIndex}|${roundedLaunch}|${vrmLoadedCount}`;
+    if (!force && key === this.sadraLastSnapshotKey) return;
+    this.sadraLastSnapshotKey = key;
+    this.callbacks.onSadraMissionChange?.({
+      phase: this.sadraMissionPhase,
+      beatIndex: this.sadraBeatIndex,
+      totalBeats: SADRA_DIALOGUE_BEATS.length,
+      currentBeat,
+      launchProgress,
+      vrmLoadedCount,
+    });
+  }
+
+  private resetSadraMission(): void {
+    const wasActive = this.sadraMissionPhase !== 'idle';
+    this.sadraMissionPhase = 'idle';
+    this.sadraMissionTime = 0;
+    this.sadraBeatIndex = 0;
+    this.sadraBeatElapsed = 0;
+    this.sadraLaunchElapsed = 0;
+    this.sadraDimFactor = 1.0;
+    this.sadraProjectorLightIntensity = 0;
+    this.sadraProjectorLightColor = 0x38bdf8;
+    if (this.scene) {
+      this.scene.environmentIntensity = 0.94;
+    }
+    if (this.sadraBriefingRig) {
+      const rig = this.sadraBriefingRig;
+      rig.projectorBeamMesh.visible = false;
+      rig.projectorBeamMat.opacity = 0;
+      rig.projectorLensMat.emissiveIntensity = 0.2;
+      rig.whiteboardMat.emissiveIntensity = 0.06;
+      rig.warmCoveMat.emissiveIntensity = 1.15;
+      rig.downlightMat.emissiveIntensity = 1.4;
+      rig.deskScreenMat.emissiveIntensity = 0.25;
+      rig.launchConsoleGroup.visible = false;
+      rig.projectorScreen.renderFrame('standby', this.elapsed, 0);
+      rig.actorSquad.actors.forEach((a) => a.resetToDoorway());
+    }
+    if (wasActive) {
+      this.emitSadraMissionSnapshot(true);
+    }
+  }
+
+  private startSadraMission(seat: SeatPoint): void {
+    this.resetStagePortal();
+    this.sadraMissionPhase = 'entering';
+    this.sadraMissionTime = 0;
+    this.sadraBeatIndex = 0;
+    this.sadraBeatElapsed = 0;
+    this.sadraLaunchElapsed = 0;
+    this.sadraDimFactor = 0.72;
+    this.sadraProjectorLightIntensity = 0.8;
+    this.sadraProjectorLightColor = 0x38bdf8;
+
+    // Symmetrical Warzone Command Camera centered down the walnut conference table:
+    // frames all 5 agents (2 North, 2 South, Commander beside East whiteboard), 100% unobstructed tactical screen & centered 3D launch console!
+    const camX = -25.15;
+    const camZ = -40.4;
+    this.sadraCameraTargetPos.set(camX, seat.y + 1.44, camZ);
+    this.pos.copy(this.sadraCameraTargetPos);
+
+    if (this.sadraBriefingRig) {
+      const rig = this.sadraBriefingRig;
+      rig.actorSquad.tryLoadUserVrms();
+      rig.actorSquad.actors.forEach((a) => a.resetToDoorway());
+      rig.projectorBeamMesh.visible = true;
+      rig.launchConsoleGroup.visible = false;
+      // Place 3D tactical red launch console dead-center on the conference table cleanly visible above the HUD panel!
+      rig.launchConsoleGroup.position.set(-22.65, -1.4 + 0.76 + 0.025, -40.4);
+      rig.projectorScreen.renderFrame('alert', this.elapsed, 0);
+    }
+
+    sadraAudio.playProjectorBoot();
+    this.updateZoneCulling(true);
+    this.emitSadraMissionSnapshot(true);
+  }
+
+  public advanceSadraDialogue(): void {
+    if (this.sadraMissionPhase !== 'briefing') return;
+    if (this.sadraBeatIndex < SADRA_DIALOGUE_BEATS.length - 1) {
+      this.sadraBeatIndex += 1;
+      this.sadraBeatElapsed = 0;
+      sadraAudio.playCommBeep();
+      this.emitSadraMissionSnapshot(true);
+    } else {
+      this.enterSadraLaunchReady();
+    }
+  }
+
+  public skipSadraToLaunch(): void {
+    if (this.sadraMissionPhase !== 'entering' && this.sadraMissionPhase !== 'briefing') return;
+    if (this.sadraBriefingRig) {
+      this.sadraBriefingRig.actorSquad.actors.forEach((a) => a.snapToFinalStation());
+    }
+    this.enterSadraLaunchReady();
+  }
+
+  private enterSadraLaunchReady(): void {
+    this.sadraMissionPhase = 'launch_ready';
+    this.sadraDimFactor = 0.14;
+    this.sadraProjectorLightIntensity = 3.2;
+    this.sadraProjectorLightColor = 0xef4444;
+    if (this.sadraBriefingRig) {
+      this.sadraBriefingRig.launchConsoleGroup.visible = true;
+    }
+    sadraAudio.playArmedAlert();
+    this.emitSadraMissionSnapshot(true);
+  }
+
+  public triggerSadraLaunch(): void {
+    if (this.sadraMissionPhase !== 'launch_ready') return;
+    this.sadraMissionPhase = 'launching';
+    this.sadraLaunchElapsed = 0;
+    sadraAudio.playMissileStrike();
+    this.emitSadraMissionSnapshot(true);
+  }
+
+  public replaySadraMission(): void {
+    if (!this.seatedSeat) return;
+    this.startSadraMission(this.seatedSeat);
+  }
+
+  private tryClickSadraLaunchButton(clientX: number, clientY: number): boolean {
+    if (!this.sadraBriefingRig?.launchConsoleGroup.visible) return false;
+    const rect = this.container.getBoundingClientRect();
+    this.pointerNDC.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+    this.pointerNDC.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+    this.camera.updateMatrixWorld();
+    this.raycaster.setFromCamera(this.pointerNDC, this.camera);
+    const hits = this.raycaster.intersectObject(this.sadraBriefingRig.launchConsoleGroup, true);
+    if (hits.length > 0 && hits[0].distance < 8) {
+      this.triggerSadraLaunch();
+      return true;
+    }
+    return false;
+  }
+
+  private updateSadraMission(dt: number): { shakeX: number; shakeY: number; roll: number } {
+    const res = { shakeX: 0, shakeY: 0, roll: 0 };
+    if (this.sadraMissionPhase === 'idle' || !this.sadraBriefingRig) return res;
+
+    const rig = this.sadraBriefingRig;
+    this.sadraMissionTime += dt;
+
+    // 1. Determine projector screen mode, room dimming & tactical light color per act
+    let targetDim = 0.16;
+    let targetProjLight = 2.6;
+    let targetProjColor = 0x38bdf8;
+    let projMode: SadraProjectorMode = 'alert';
+    let strikeProgress = 0;
+
+    if (this.sadraMissionPhase === 'entering') {
+      const enterFrac = Math.min(1, this.sadraMissionTime / 4.2);
+      targetDim = 1.0 - enterFrac * 0.82;
+      targetProjLight = 0.4 + enterFrac * 2.1;
+      projMode = 'alert';
+
+      let allArrived = true;
+      for (let i = 0; i < rig.actorSquad.actors.length; i++) {
+        const arrived = rig.actorSquad.actors[i].stepEntryWalk(this.sadraMissionTime, dt, this.elapsed);
+        if (!arrived) allArrived = false;
+      }
+
+      if (allArrived || this.sadraMissionTime >= 5.2) {
+        rig.actorSquad.actors.forEach((a) => a.snapToFinalStation());
+        this.sadraMissionPhase = 'briefing';
+        this.sadraBeatIndex = 0;
+        this.sadraBeatElapsed = 0;
+        sadraAudio.playCommBeep();
+        this.emitSadraMissionSnapshot(true);
+      }
+    } else if (this.sadraMissionPhase === 'briefing') {
+      const beat = SADRA_DIALOGUE_BEATS[this.sadraBeatIndex];
+      projMode = beat?.projectorMode ?? 'alert';
+      targetDim = 0.16;
+      targetProjLight = projMode === 'armed' ? 3.0 : 2.5;
+      targetProjColor = projMode === 'armed' ? 0xf59e0b : 0x38bdf8;
+
+      this.sadraBeatElapsed += dt;
+      for (let i = 0; i < rig.actorSquad.actors.length; i++) {
+        const actor = rig.actorSquad.actors[i];
+        actor.animatePose(
+          actor.config.finalPose,
+          dt,
+          this.elapsed,
+          beat?.speakerId === actor.config.id
+        );
+      }
+
+      if (beat && this.sadraBeatElapsed >= beat.durationSec) {
+        this.advanceSadraDialogue();
+      }
+    } else if (this.sadraMissionPhase === 'launch_ready') {
+      projMode = 'armed';
+      targetDim = 0.13;
+      targetProjLight = 2.8 + Math.sin(this.elapsed * 6.0) * 0.8;
+      targetProjColor = 0xef4444;
+      rig.launchConsoleGroup.visible = true;
+      const pulse = 0.5 + 0.5 * Math.sin(this.elapsed * 7.5);
+      rig.launchButtonMat.emissiveIntensity = 1.1 + pulse * 1.6;
+      rig.launchRingMat.opacity = 0.35 + pulse * 0.55;
+      for (let i = 0; i < rig.actorSquad.actors.length; i++) {
+        const actor = rig.actorSquad.actors[i];
+        actor.animatePose(actor.config.finalPose, dt, this.elapsed, actor.config.id === 'commander');
+      }
+    } else if (this.sadraMissionPhase === 'launching') {
+      this.sadraLaunchElapsed += dt;
+      strikeProgress = Math.min(1, this.sadraLaunchElapsed / 4.2);
+      projMode = 'strike';
+      const impact = strikeProgress >= 0.68;
+      targetDim = impact ? 0.45 : 0.12;
+      targetProjLight = impact ? 6.5 : 3.6;
+      targetProjColor = impact ? 0xfbbf24 : 0xef4444;
+      rig.launchConsoleGroup.visible = true;
+      rig.launchButtonMesh.position.y = 0.105; // Depressed launch button!
+      rig.launchButtonMat.emissiveIntensity = 2.8;
+
+      // Dramatic camera shake during missile launch & explosion impact!
+      const shakeAmt = impact
+        ? Math.max(0, 1 - (strikeProgress - 0.68) / 0.32) * 0.085
+        : 0.012;
+      res.shakeX = Math.sin(this.elapsed * 46) * shakeAmt;
+      res.shakeY = Math.cos(this.elapsed * 39) * shakeAmt;
+      res.roll = Math.sin(this.elapsed * 31) * shakeAmt * 0.65;
+
+      for (let i = 0; i < rig.actorSquad.actors.length; i++) {
+        const actor = rig.actorSquad.actors[i];
+        actor.animatePose(impact ? 'celebrating' : actor.config.finalPose, dt, this.elapsed, false);
+      }
+
+      this.emitSadraMissionSnapshot(false);
+
+      if (strikeProgress >= 1) {
+        this.sadraMissionPhase = 'victory';
+        rig.launchButtonMesh.position.y = 0.135;
+        sadraAudio.playVictoryFanfare();
+        this.callbacks.onSadraVictory?.();
+        this.emitSadraMissionSnapshot(true);
+      }
+    } else if (this.sadraMissionPhase === 'victory') {
+      projMode = 'victory';
+      targetDim = 0.88;
+      targetProjLight = 2.4;
+      targetProjColor = 0xfbbf24;
+      rig.launchConsoleGroup.visible = false;
+      for (let i = 0; i < rig.actorSquad.actors.length; i++) {
+        rig.actorSquad.actors[i].animatePose('celebrating', dt, this.elapsed, false);
+      }
+    }
+
+    // Smoothly apply true dark-ops room dimming, projector beam glow & live canvas frame
+    this.sadraDimFactor = expDamp(this.sadraDimFactor, targetDim, 4.5, dt);
+    this.sadraProjectorLightIntensity = expDamp(this.sadraProjectorLightIntensity, targetProjLight, 5.5, dt);
+    this.sadraProjectorLightColor = targetProjColor;
+    this.scene.environmentIntensity = 0.2 + this.sadraDimFactor * 0.74;
+
+    rig.warmCoveMat.emissiveIntensity = 0.14 + this.sadraDimFactor * 1.0;
+    rig.downlightMat.emissiveIntensity = 0.08 + this.sadraDimFactor * 1.32;
+    rig.deskScreenMat.emissiveIntensity = 0.65;
+    rig.whiteboardMat.emissiveIntensity = 0.96 + Math.sin(this.elapsed * 4.0) * 0.05;
+    rig.projectorLensMat.emissiveIntensity = 2.6;
+    rig.projectorBeamMesh.visible = true;
+    rig.projectorBeamMat.color.setHex(targetProjColor);
+    rig.projectorBeamMat.opacity =
+      this.sadraMissionPhase === 'victory' ? 0.08 : 0.105 + Math.sin(this.elapsed * 5.0) * 0.02;
+
+    rig.projectorScreen.renderFrame(projMode, this.elapsed, strikeProgress);
+    return res;
+  }
+
   public jumpToView(id: ViewpointId): void {
     const vp = VIEWPOINTS.find((v) => v.id === id);
     if (!vp) return;
-    if (this.seatedSeat || this.portalPhase !== 'idle') {
+    if (this.seatedSeat || this.portalPhase !== 'idle' || this.sadraMissionPhase !== 'idle') {
       this.seatedSeat = null;
       this.resetStagePortal();
+      this.resetSadraMission();
       this.callbacks.onSeatChange?.(null);
     }
     if (this.hoveredProjectId) {
@@ -1406,6 +1766,7 @@ export class SchoolSceneController {
     this.currentGroundY = seat.y;
 
     if (seat.triggersPortal) {
+      this.resetSadraMission();
       // Avicenna Auditorium Seat -> Begin Act 1: 3D Dimensional Stage Portal Opening!
       this.pos.set(seat.x + 0.14, seat.y + (seat.sitEyeHeight ?? 1.02) + 0.28, seat.z);
       this.yaw = this.targetYaw = seat.yaw;
@@ -1432,8 +1793,17 @@ export class SchoolSceneController {
       return;
     }
 
+    if (seat.triggersSadraMission) {
+      // Sadra Conference Hall Chair -> Lock camera & start Warzone-Style 5-Agent Tactical Briefing!
+      this.startSadraMission(seat);
+      this.callbacks.onSeatChange?.(seat);
+      this.callbacks.onPortalPhaseChange?.('idle');
+      return;
+    }
+
     // Standard Campus Chair or Bench -> Clean Seated View with Free 360° Look-Around (NO portal vortex!)
     this.resetStagePortal();
+    this.resetSadraMission();
     this.pos.set(seat.x, seat.y + (seat.sitEyeHeight ?? 1.04), seat.z);
     this.yaw = this.targetYaw = seat.yaw;
     this.pitch = this.targetPitch = 0.02;
@@ -1443,12 +1813,13 @@ export class SchoolSceneController {
   }
 
   public standUp(): void {
-    if (!this.seatedSeat && this.portalPhase === 'idle') return;
+    if (!this.seatedSeat && this.portalPhase === 'idle' && this.sadraMissionPhase === 'idle') return;
     const seat = this.seatedSeat;
     this.seatedSeat = null;
     this.autoTarget = null;
     this.vel.set(0, 0, 0);
     this.resetStagePortal();
+    this.resetSadraMission();
     if (seat) {
       const aisleY = getGroundHeight(seat.aisleX, seat.aisleZ, seat.y);
       this.currentGroundY = aisleY;
@@ -1591,7 +1962,14 @@ export class SchoolSceneController {
     const hits = this.raycaster.intersectObjects(activeWalkables, false);
     if (hits.length > 0) {
       const hitPt = hits[0].point;
-      const res = resolvePlayerPosition(this.pos.x, this.pos.z, hitPt.x, hitPt.z, this.currentGroundY);
+      const res = resolvePlayerPosition(
+        this.pos.x,
+        this.pos.z,
+        hitPt.x,
+        hitPt.z,
+        this.currentGroundY,
+        this.activeColliders
+      );
       this.autoTarget = new THREE.Vector3(res.x, 0, res.z);
       const ringMat = this.targetRing.material as THREE.MeshBasicMaterial;
       this.targetRing.position.set(res.x, res.groundY + 0.05, res.z);
@@ -1637,7 +2015,7 @@ export class SchoolSceneController {
     }
   }
 
-  private updateSimulation(dt: number): void {
+  private updateSimulation(dt: number, cutsceneDt: number = dt): void {
     this.elapsed += dt;
     this.updateFlags(this.elapsed);
 
@@ -1664,17 +2042,25 @@ export class SchoolSceneController {
       this.entranceDoors.rightPivot.rotation.y = -this.doorOpenAngle;
     }
 
-    // 2. Bi-Directional Avicenna Hall Quilted Double Doors (always animated while portal is visible!)
+    // 2. Bi-Directional Avicenna Hall Quilted Double Doors (score-gated at 50 pts when enabled!)
     if (this.avicennaDoors && this.avicennaDoorPortalGroup.visible) {
       const distToAv = Math.hypot(
         this.pos.x - this.avicennaDoors.centerX,
         this.pos.z - this.avicennaDoors.centerZ
       );
+      const avUnlocked = canEnterAvicenna(this.progressState);
+      if (!avUnlocked && this.mode === 'walk' && distToAv < 2.2 && this.pos.x < 3.0) {
+        const now = performance.now();
+        if (now - this.lastLockNoticeMs > 2400) {
+          this.lastLockNoticeMs = now;
+          this.callbacks.onHallLocked?.(getHallLockInfo(this.progressState, 'avicenna'));
+        }
+      }
       const approachSign = this.pos.x <= this.avicennaDoors.centerX ? 1 : -1;
       const step = computeBidirectionalDoorStep(
         this.avDoorOpenAngle,
         this.avDoorLockedDir,
-        this.mode === 'walk',
+        this.mode === 'walk' && avUnlocked,
         distToAv,
         approachSign,
         3.1,
@@ -1721,20 +2107,28 @@ export class SchoolSceneController {
       sd.southLeaf.position.z = sd.southClosedZ + sd.maxSlide * this.basementSlideProgress;
     }
 
-    // 3ab. Bi-Directional Executive Sadra Conference Hall Door (`سالن جلسات صدرا • 2P13`)
+    // 3ab. Bi-Directional Executive Sadra Conference Hall Door (score-gated at 100 pts when enabled, opens automatically for VRM squad entry!)
     if (this.sadraDoor && this.sadraDoorPortalGroup.visible) {
       const distSadra = Math.hypot(
         this.pos.x - this.sadraDoor.centerX,
         this.pos.z - this.sadraDoor.centerZ
       );
       const nearBasementLevel = this.currentGroundY < -0.5;
-      // Hinged at East jamb (+X), leaf extends -X -> negative Y angle swings inward (-Z) away from corridor!
-      const approachSign = this.pos.z >= this.sadraDoor.centerZ ? -1 : 1;
+      const sadraUnlocked = canEnterSadra(this.progressState);
+      if (!sadraUnlocked && this.mode === 'walk' && nearBasementLevel && distSadra < 2.05 && this.pos.z > -36.8) {
+        const now = performance.now();
+        if (now - this.lastLockNoticeMs > 2400) {
+          this.lastLockNoticeMs = now;
+          this.callbacks.onHallLocked?.(getHallLockInfo(this.progressState, 'sadra'));
+        }
+      }
+      const squadEntering = this.sadraMissionPhase === 'entering' && this.sadraMissionTime < 3.6;
+      const approachSign = squadEntering ? -1 : this.pos.z >= this.sadraDoor.centerZ ? -1 : 1;
       const step = computeBidirectionalDoorStep(
         this.sadraDoorAngle,
         this.sadraDoorLockedDir,
-        this.mode === 'walk' && nearBasementLevel,
-        distSadra,
+        squadEntering || (this.mode === 'walk' && nearBasementLevel && sadraUnlocked),
+        squadEntering ? 0.5 : distSadra,
         approachSign,
         2.85,
         1.42,
@@ -1837,6 +2231,10 @@ export class SchoolSceneController {
       }
     }
 
+    // 4b. Sadra Hall Warzone-Style 5-Act Tactical Briefing Mission Update!
+    const sadraShake = this.updateSadraMission(cutsceneDt);
+    cameraRoll += sadraShake.roll;
+
     if (this.mode === 'walk') {
       if (this.seatedSeat) {
         const seat = this.seatedSeat;
@@ -1863,6 +2261,27 @@ export class SchoolSceneController {
           cameraRoll = Math.sin(p * Math.PI * 3.5) * 0.12 * p;
           this.camera.fov = 52 + accel * 48;
           this.camera.updateProjectionMatrix();
+        } else if (seat.triggersSadraMission && this.sadraBriefingRig) {
+          // Locked Cinematic Warzone Camera framing the 5 VRM Characters, Glowing East Projector Whiteboard & 3D Red Launch Button!
+          const [wbX, wbY, wbZ] = this.sadraBriefingRig.whiteboardTargetPos;
+          const lookY = this.sadraMissionPhase === 'launch_ready' ? wbY - 0.36 : wbY - 0.04;
+          const dx = wbX - this.sadraCameraTargetPos.x;
+          const dz = wbZ - this.sadraCameraTargetPos.z;
+          const dy = lookY - this.sadraCameraTargetPos.y;
+          const distXZ = Math.hypot(dx, dz);
+          const desiredYaw = Math.atan2(-dx, -dz);
+          const desiredPitch = Math.atan2(dy, distXZ);
+
+          // Shortest-angle yaw interpolation so camera never spins 360°
+          let dYaw = desiredYaw - this.yaw;
+          while (dYaw > Math.PI) dYaw -= Math.PI * 2;
+          while (dYaw < -Math.PI) dYaw += Math.PI * 2;
+          this.yaw = expDamp(this.yaw, this.yaw + dYaw, 6.5, dt);
+          this.pitch = expDamp(this.pitch, desiredPitch, 6.5, dt);
+
+          this.pos.x = expDamp(this.pos.x, this.sadraCameraTargetPos.x + sadraShake.shakeX, 8, dt);
+          this.pos.y = expDamp(this.pos.y, this.sadraCameraTargetPos.y + sadraShake.shakeY, 8, dt);
+          this.pos.z = expDamp(this.pos.z, this.sadraCameraTargetPos.z, 8, dt);
         } else if (!seat.triggersPortal) {
           // Standard Campus Chair or Bench: Smooth seated eye position + full 360° free look-around!
           this.yaw = expDamp(this.yaw, this.targetYaw, 14, dt);
@@ -1919,7 +2338,8 @@ export class SchoolSceneController {
           this.pos.z,
           this.pos.x + this.vel.x * dt,
           this.pos.z + this.vel.z * dt,
-          this.currentGroundY
+          this.currentGroundY,
+          this.activeColliders
         );
         this.pos.x = resolved.x;
         this.pos.z = resolved.z;
@@ -2016,10 +2436,12 @@ export class SchoolSceneController {
   private readonly tick = (): void => {
     if (this.disposed) return;
     const now = performance.now();
-    const dt = Math.min((now - this.lastTimestamp) / 1000, 0.05);
+    const rawDt = Math.max(0.001, (now - this.lastTimestamp) / 1000);
+    const dt = Math.min(rawDt, 0.05);
+    const cutsceneDt = Math.min(rawDt, 0.35);
     this.lastTimestamp = now;
 
-    this.updateSimulation(dt);
+    this.updateSimulation(dt, cutsceneDt);
     this.renderer.render(this.scene, this.camera);
 
     if (this.isSoftwareGl) {
@@ -2071,6 +2493,7 @@ export class SchoolSceneController {
       Object.values(this.textures).forEach((tex) => tex.dispose());
     }
     this.exhibitionTextures.forEach((tex) => tex.dispose());
+    this.sadraBriefingRig?.projectorScreen.dispose();
     this.envTexture?.dispose();
     if (this.renderer) {
       this.renderer.dispose();

@@ -39,19 +39,27 @@ export function canEnterAvicenna(state: ExhibitionProgressState): boolean {
   return !state.gatesEnabled || state.points >= AVICENNA_UNLOCK_POINTS;
 }
 
-export function canEnterSadra(state: ExhibitionProgressState): boolean {
+/**
+ * Sadra Hall door is ALWAYS open to explore freely — this helper gates ONLY the secret 100-point Easter-Egg cutscene
+ * triggered when sitting on a Sadra chair!
+ */
+export function canTriggerSadraEasterEgg(state: ExhibitionProgressState): boolean {
   return !state.gatesEnabled || state.points >= SADRA_UNLOCK_POINTS;
+}
+
+/** Alias kept for clarity; checks whether the secret 100-point Easter-Egg mission is active. */
+export function canEnterSadra(state: ExhibitionProgressState): boolean {
+  return canTriggerSadraEasterEgg(state);
 }
 
 export function canAccessViewpoint(state: ExhibitionProgressState, viewId: ViewpointId): boolean {
   if (viewId === 'avicenna_inside') return canEnterAvicenna(state);
-  if (viewId === 'sadra_hall') return canEnterSadra(state);
+  // Sadra Hall door is NEVER locked — players can always walk in and explore freely!
   return true;
 }
 
 export function getRequiredHallForViewpoint(viewId: ViewpointId): 'avicenna' | 'sadra' | null {
   if (viewId === 'avicenna_inside') return 'avicenna';
-  if (viewId === 'sadra_hall') return 'sadra';
   return null;
 }
 
@@ -59,11 +67,8 @@ export function getHallLockInfo(state: ExhibitionProgressState, hall: 'avicenna'
   const requiredPoints = hall === 'avicenna' ? AVICENNA_UNLOCK_POINTS : SADRA_UNLOCK_POINTS;
   const remainingPoints = Math.max(0, requiredPoints - state.points);
   const remainingBooths = Math.ceil(remainingPoints / POINTS_PER_BOOTH);
-  const title = hall === 'avicenna' ? 'ورود به سالن اجتماعات ابن‌سینا قفل است' : 'ورود به سالن عملیات صدرا قفل است';
-  const message =
-    hall === 'avicenna'
-      ? `برای باز شدن سالن ابن‌سینا به ${toPersianDigits(String(requiredPoints))} امتیاز نیاز دارید (${toPersianDigits(String(remainingPoints))} امتیاز دیگر — مشاهده ${toPersianDigits(String(remainingBooths))} غرفه). از تنظیمات می‌توانید این سیستم امتیازی را خاموش کنید.`
-      : `برای ورود به جلسه محرمانه سالن صدرا به ${toPersianDigits(String(requiredPoints))} امتیاز نیاز دارید (${toPersianDigits(String(remainingPoints))} امتیاز دیگر — مشاهده ${toPersianDigits(String(remainingBooths))} غرفه). از تنظیمات می‌توانید این سیستم امتیازی را خاموش کنید.`;
+  const title = 'ورود به سالن اجتماعات ابن‌سینا قفل است';
+  const message = `برای باز شدن درِ سالن ابن‌سینا باید از غرفه‌های نمایشگاه بازدید کنید و ${toPersianDigits(String(requiredPoints))} امتیاز جمع کنید (${toPersianDigits(String(remainingPoints))} امتیاز دیگر — مشاهده ${toPersianDigits(String(remainingBooths))} غرفه). از تنظیمات می‌توانید سیستم امتیازی را خاموش کنید.`;
   return {
     hall,
     requiredPoints,
@@ -127,10 +132,11 @@ export function awardLegendTrophy(state: ExhibitionProgressState): ExhibitionPro
 
 export function getActiveGateColliders(state: ExhibitionProgressState): AABBCollider[] {
   if (!state.gatesEnabled) return [];
-  const locks: AABBCollider[] = [];
-  if (state.points < AVICENNA_UNLOCK_POINTS) locks.push(AVICENNA_GATE_COLLIDER);
-  if (state.points < SADRA_UNLOCK_POINTS) locks.push(SADRA_GATE_COLLIDER);
-  return locks;
+  // ONLY Avicenna Hall door is physically blocked until 50 points; Sadra Hall door always opens freely!
+  if (state.points < AVICENNA_UNLOCK_POINTS) {
+    return [AVICENNA_GATE_COLLIDER];
+  }
+  return [];
 }
 
 export function loadProgress(): ExhibitionProgressState {

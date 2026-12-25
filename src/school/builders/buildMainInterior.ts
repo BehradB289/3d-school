@@ -12,6 +12,7 @@ export interface MainInteriorResult {
   avicennaDoorPortalGroup: THREE.Group;
   walkableMeshes: THREE.Object3D[];
   avicennaDoors: EntranceDoorRig;
+  avicennaLockSign: THREE.Mesh;
   lightConfigs: LightSlotConfig[];
   seats: SeatPoint[];
   seatHitboxMesh: THREE.InstancedMesh | null;
@@ -743,6 +744,53 @@ export function buildMainInterior(
     centerZ: -35.6,
   };
 
+  // Crisp 3D Persian Lock Sign mounted directly on the Lobby side of Avicenna's double door
+  // Automatically hidden once the player collects 50 points or turns off score-gating in Settings!
+  const lockCanvas = document.createElement('canvas');
+  lockCanvas.width = 768;
+  lockCanvas.height = 320;
+  const lctx = lockCanvas.getContext('2d')!;
+  lctx.fillStyle = '#0c1629';
+  lctx.fillRect(0, 0, 768, 320);
+  lctx.strokeStyle = '#f59e0b';
+  lctx.lineWidth = 10;
+  lctx.strokeRect(10, 10, 748, 300);
+  lctx.fillStyle = 'rgba(245, 158, 11, 0.16)';
+  lctx.fillRect(22, 22, 724, 72);
+  lctx.direction = 'rtl';
+  lctx.textAlign = 'center';
+  lctx.fillStyle = '#fde68a';
+  lctx.font = 'bold 34px Vazirmatn, Tahoma, sans-serif';
+  lctx.fillText('🔒 ورود به سالن اجتماعات ابن‌سینا قفل است', 384, 68);
+  lctx.fillStyle = '#ffffff';
+  lctx.font = 'bold 28px Vazirmatn, Tahoma, sans-serif';
+  lctx.fillText('برای باز شدن در، از غرفه‌های نمایشگاه دیدن کنید', 384, 154);
+  lctx.fillStyle = '#7dd3fc';
+  lctx.font = 'bold 30px Vazirmatn, Tahoma, sans-serif';
+  lctx.fillText('و ۵۰ امتیاز جمع‌آوری کنید (هر غرفه ۵ امتیاز)', 384, 212);
+  lctx.fillStyle = '#94a3b8';
+  lctx.font = '600 22px Vazirmatn, Tahoma, sans-serif';
+  lctx.fillText('امکان غیرفعال کردن قفل در منوی تنظیمات وجود دارد', 384, 274);
+  const lockTex = new THREE.CanvasTexture(lockCanvas);
+  lockTex.colorSpace = THREE.SRGBColorSpace;
+  lockTex.anisotropy = 4;
+
+  const avicennaLockSign = new THREE.Mesh(
+    new THREE.PlaneGeometry(1.42, 0.59),
+    new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      map: lockTex,
+      emissive: 0xffffff,
+      emissiveMap: lockTex,
+      emissiveIntensity: 0.34,
+      roughness: 0.32,
+    })
+  );
+  avicennaLockSign.name = 'avicenna_door_lock_sign';
+  avicennaLockSign.rotation.y = -Math.PI / 2;
+  avicennaLockSign.position.set(-0.04, 1.48, 0);
+  avGroup.add(avicennaLockSign);
+
   // Plaque above Avicenna Hall door ("سالن ابن سینا")
   const avPlaque = new THREE.Mesh(
     new THREE.BoxGeometry(0.04, 0.34, 1.18),
@@ -1231,6 +1279,7 @@ export function buildMainInterior(
     avicennaDoorPortalGroup,
     walkableMeshes,
     avicennaDoors,
+    avicennaLockSign,
     lightConfigs,
     seats,
     seatHitboxMesh,

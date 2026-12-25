@@ -22,6 +22,58 @@ class SadraTacticalAudio {
     }
   }
 
+  /** Realistic triple wooden knock on Sadra Hall's entrance door before the team enters. */
+  public playDoorKnock(): void {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    try {
+      const now = ctx.currentTime;
+      [0, 0.28, 0.56].forEach((offset, idx) => {
+        const t = now + offset;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(195 - idx * 8, t);
+        osc.frequency.exponentialRampToValueAtTime(68, t + 0.085);
+        gain.gain.setValueAtTime(0.001, t);
+        gain.gain.linearRampToValueAtTime(0.16, t + 0.008);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.11);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(t);
+        osc.stop(t + 0.12);
+      });
+    } catch {
+      // Ignore audio failures
+    }
+  }
+
+  /** Crisp mechanical double-click of Sadra Hall's wall light switches being turned off. */
+  public playLightSwitchClick(): void {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    try {
+      const now = ctx.currentTime;
+      [0, 0.19].forEach((offset) => {
+        const t = now + offset;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'square';
+        osc.frequency.setValueAtTime(1350, t);
+        osc.frequency.exponentialRampToValueAtTime(280, t + 0.025);
+        gain.gain.setValueAtTime(0.001, t);
+        gain.gain.linearRampToValueAtTime(0.07, t + 0.004);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.032);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(t);
+        osc.stop(t + 0.036);
+      });
+    } catch {
+      // Ignore
+    }
+  }
+
   public playProjectorBoot(): void {
     const ctx = this.ensureContext();
     if (!ctx) return;

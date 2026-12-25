@@ -106,7 +106,7 @@ export function createSadraProjectorScreen(): SadraProjectorScreen {
       ctx.fillText('سالن جلسات صدرا • مجتمع آموزشی علوم پزشکی شیراز', 512, 232);
       ctx.fillStyle = '#64748b';
       ctx.font = '600 22px Vazirmatn, Tahoma, sans-serif';
-      ctx.fillText('برای آغاز جلسه عملیات روی یکی از صندلی‌های میز بنشینید', 512, 286);
+      ctx.fillText('مرکز نشست‌های علمی، پژوهشی و نمایشگاه دانش‌آموزی', 512, 286);
       texture.needsUpdate = true;
       return;
     }
@@ -151,7 +151,7 @@ export function createSadraProjectorScreen(): SadraProjectorScreen {
       ctx.restore();
 
       drawHeaderBar(
-        'عملیات دفاع از نمایشگاه با موفقیت کامل شد • نسخه فیک نابود شد',
+        'عملیات دفاع از نمایشگاه با موفقیت کامل شد • سایت جعلی غیرفعال شد',
         'MISSION ACCOMPLISHED // LEGEND STATUS',
         false
       );
@@ -166,7 +166,7 @@ export function createSadraProjectorScreen(): SadraProjectorScreen {
       ctx.fillText('شما به‌عنوان «اسطوره نمایشگاه» ثبت شدید!', 512, 412);
       ctx.fillStyle = '#94a3b8';
       ctx.font = '600 18px monospace';
-      ctx.fillText('FAKE-3D-CLONE STATUS: 100% NEUTRALIZED  |  OFFICIAL EXHIBITION SECURED', 512, 466);
+      ctx.fillText('FAKE-EXPO-NODE STATUS: 100% NEUTRALIZED  |  OFFICIAL EXHIBITION SECURED', 512, 466);
       drawScanlines(elapsed);
       texture.needsUpdate = true;
       return;
@@ -240,7 +240,7 @@ export function createSadraProjectorScreen(): SadraProjectorScreen {
       ctx.font = 'bold 14px monospace';
       ctx.fillStyle = '#fca5a5';
       ctx.textAlign = 'left';
-      ctx.fillText('FAKE-3D-CLONE [LOCKED]', targetX + 26, targetY - 8);
+      ctx.fillText('FAKE-EXPO-NODE [LOCKED]', targetX + 26, targetY - 8);
       ctx.fillStyle = '#fde68a';
       ctx.fillText('29.6258° N, 52.5311° E', targetX + 26, targetY + 12);
     }
@@ -334,13 +334,13 @@ export function createSadraProjectorScreen(): SadraProjectorScreen {
     ctx.fillStyle = isDanger ? '#f87171' : '#38bdf8';
     const panelTitle =
       mode === 'alert'
-        ? 'پرونده امنیتی: کلون جعلی سه‌بعدی'
+        ? 'پرونده امنیتی: نمایشگاه جعلی غیرمجاز'
         : mode === 'tracking'
-          ? 'ردیابی زنده سرور نسخه فیک'
+          ? 'ردیابی زنده سرور سایت جعلی'
           : mode === 'armed'
-            ? 'موشک پاک‌سازی آماده شلیک!'
+            ? 'موشک سایبری آماده شلیک!'
             : strikeProgress >= 0.68
-              ? 'برخورد مستقیم • نسخه فیک نابود شد!'
+              ? 'برخورد مستقیم • سایت جعلی غیرفعال شد!'
               : 'موشک سایبری در مسیر هدف...';
     ctx.fillText(panelTitle, 974, 122);
 
@@ -349,35 +349,35 @@ export function createSadraProjectorScreen(): SadraProjectorScreen {
     const lines =
       mode === 'alert'
         ? [
-            '• کپی‌برداری بدون مجوز از مدل سه‌بعدی مدرسه',
-            '• انتشار نمایشگاه جعلی به نام پروژه ما',
+            '• راه‌اندازی نمایشگاه تقلبی به نام مدرسه ما',
+            '• تلاش برای گمراه کردن بازدیدکنندگان نمایشگاه',
             '• وضعیت: تهدید فعال شناسایی شد',
             '• دستور فرمانده: ردیابی و پاک‌سازی کامل',
           ]
         : mode === 'tracking'
           ? [
               '• ماهواره شناسایی: متصل (۹۹.۸٪ دقت)',
-              '• سرور کلون جعلی: روی رادار قفل شد',
-              '• حفره امنیتی نسخه فیک کشف گردید',
+              '• سرور نمایشگاه جعلی: روی رادار قفل شد',
+              '• حفره امنیتی سرور تقلبی کشف گردید',
               '• آماده فعال‌سازی کنسول شلیک صدرا',
             ]
           : mode === 'armed'
             ? [
-                '• کد هدف: FAKE-3D-CLONE-SITE',
+                '• کد هدف: FAKE-EXPO-SERVER',
                 '• موشک سایبری دفاعی: مسلح و آماده',
                 '• کنسول قرمز روی میز جلوی شما فعال شد',
-                '• برای نابودی نسخه فیک دکمه شلیک را بزنید!',
+                '• برای پاک‌سازی سایت جعلی دکمه شلیک را بزنید!',
               ]
             : strikeProgress >= 0.68
               ? [
-                  '• سرور کلون جعلی: ۱۰۰٪ منهدم شد',
+                  '• سرور نمایشگاه جعلی: ۱۰۰٪ غیرفعال شد',
                   '• نمایشگاه اصلی علوم پزشکی شیراز امن است',
                   '• اهدای کاپ دفاع از نمایشگاه در حال ثبت...',
                   '• درجه افتخاری: اسطوره نمایشگاه 🏆',
                 ]
               : [
                   '• سرعت موشک: ماخ ۴.۲ — هدایت دقیق',
-                  '• قفل لیزری روی سرور نسخه فیک: فعال',
+                  '• قفل لیزری روی سرور هدف: فعال',
                   '• فاصله تا برخورد: لحظاتی دیگر...',
                   '• همه سیستم‌های دفاعی در وضعیت سبز',
                 ];
@@ -411,7 +411,7 @@ export function createSadraProjectorScreen(): SadraProjectorScreen {
 
     const headerTitle =
       mode === 'strike' && strikeProgress >= 0.68
-        ? 'هدف منهدم شد • کلون جعلی سه‌بعدی از بین رفت'
+        ? 'هدف منهدم شد • نمایشگاه جعلی به‌طور کامل غیرفعال شد'
         : mode === 'armed'
           ? 'هشدار قرمز • کنسول شلیک موشک فعال شد'
           : 'اتاق عملیات صدرا • پرونده دفاع از نمایشگاه علوم پزشکی شیراز';

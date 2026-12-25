@@ -29,7 +29,10 @@ export type PortalSequencePhase = 'idle' | 'opening' | 'suction' | 'welcome' | '
 
 export type SadraMissionPhase =
   | 'idle'
+  | 'preparing'
+  | 'knocking'
   | 'entering'
+  | 'lights_out'
   | 'briefing'
   | 'launch_ready'
   | 'launching'
@@ -62,6 +65,7 @@ export interface SadraMissionSnapshot {
   currentBeat: SadraDialogueBeat | null;
   launchProgress: number;
   vrmLoadedCount: number;
+  vrmReady: boolean;
 }
 
 export interface ExhibitionProgressState {

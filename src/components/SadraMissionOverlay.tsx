@@ -88,21 +88,40 @@ export const SadraMissionOverlay: React.FC<SadraMissionOverlayProps> = ({
         </div>
       )}
 
-      {/* ACT 1: Squad Entering Conference Room */}
-      {mission.phase === 'entering' && (
+      {/* ACT 0: Preloading Real VRM Models before starting */}
+      {mission.phase === 'preparing' && (
         <div
           dir="rtl"
-          data-testid="sadra-entering-banner"
-          className="fixed bottom-6 left-1/2 -translate-x-1/2 z-40 w-[min(92vw,540px)] bg-[#070f1d]/94 border border-sky-400/45 rounded-2xl px-5 py-3.5 shadow-2xl flex items-center justify-between gap-3"
+          data-testid="sadra-preparing-banner"
+          className="fixed bottom-6 left-1/2 -translate-x-1/2 z-40 w-[min(92vw,540px)] bg-[#070f1d]/95 border border-sky-400/45 rounded-2xl px-5 py-3.5 shadow-2xl flex items-center gap-3"
+        >
+          <div className="w-5 h-5 rounded-full border-2 border-sky-300/30 border-t-sky-300 animate-spin shrink-0" />
+          <div>
+            <p className="text-sm font-extrabold text-white">
+              در حال دانلود و آماده‌سازی مدل‌های اعضای تیم...
+            </p>
+            <p className="text-xs text-sky-200/80">
+              به‌محض تکمیل بارگذاری مدل‌ها، صحنه جلسه به‌صورت نرم آغاز می‌شود
+            </p>
+          </div>
+        </div>
+      )}
+
+      {/* ACT 1: Mysterious Triple Knock on Sadra Hall Door */}
+      {mission.phase === 'knocking' && (
+        <div
+          dir="rtl"
+          data-testid="sadra-knocking-banner"
+          className="fixed bottom-6 left-1/2 -translate-x-1/2 z-40 w-[min(92vw,540px)] bg-[#070f1d]/94 border border-amber-400/50 rounded-2xl px-5 py-3.5 shadow-2xl flex items-center justify-between gap-3"
         >
           <div className="flex items-center gap-3">
-            <Radio className="w-5 h-5 text-sky-400 animate-pulse shrink-0" aria-hidden="true" />
+            <Radio className="w-5 h-5 text-amber-300 animate-pulse shrink-0" aria-hidden="true" />
             <div>
               <p className="text-sm font-extrabold text-white">
-                اعضای تیم عملیات در حال ورود به سالن صدرا هستند...
+                صدای در زدن از ورودی سالن می‌آید...
               </p>
-              <p className="text-xs text-sky-200/80">
-                نور سالن در حال کم شدن و پرژکتور تخته عملیاتی در حال روشن شدن است
+              <p className="text-xs text-amber-200/80">
+                درب سالن جلسات صدرا به‌آرامی باز می‌شود
               </p>
             </div>
           </div>
@@ -116,7 +135,63 @@ export const SadraMissionOverlay: React.FC<SadraMissionOverlayProps> = ({
         </div>
       )}
 
-      {/* ACT 2: Warzone Tactical Briefing Dialogue Card */}
+      {/* ACT 2: Squad Entering Conference Room & Taking Seats */}
+      {mission.phase === 'entering' && (
+        <div
+          dir="rtl"
+          data-testid="sadra-entering-banner"
+          className="fixed bottom-6 left-1/2 -translate-x-1/2 z-40 w-[min(92vw,540px)] bg-[#070f1d]/94 border border-sky-400/45 rounded-2xl px-5 py-3.5 shadow-2xl flex items-center justify-between gap-3"
+        >
+          <div className="flex items-center gap-3">
+            <Radio className="w-5 h-5 text-sky-400 animate-pulse shrink-0" aria-hidden="true" />
+            <div>
+              <p className="text-sm font-extrabold text-white">
+                اعضای تیم در حال ورود به سالن و نشستن روی صندلی‌ها هستند...
+              </p>
+              <p className="text-xs text-sky-200/80">
+                فرمانده عملیات به سمت کلید روشنایی کنار درب حرکت می‌کند
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onSkipToLaunch}
+            className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-slate-200 text-xs font-bold cursor-pointer whitespace-nowrap shrink-0"
+          >
+            پرش به شلیک
+          </button>
+        </div>
+      )}
+
+      {/* ACT 3: Lights Flicker Off & Ceiling Projector Boots Up */}
+      {mission.phase === 'lights_out' && (
+        <div
+          dir="rtl"
+          data-testid="sadra-lights-out-banner"
+          className="fixed bottom-6 left-1/2 -translate-x-1/2 z-40 w-[min(92vw,540px)] bg-[#060c18]/95 border border-cyan-400/50 rounded-2xl px-5 py-3.5 shadow-2xl flex items-center justify-between gap-3"
+        >
+          <div className="flex items-center gap-3">
+            <Radio className="w-5 h-5 text-cyan-300 animate-pulse shrink-0" aria-hidden="true" />
+            <div>
+              <p className="text-sm font-extrabold text-white">
+                چراغ‌های سالن خاموش و پرژکتور تخته عملیاتی روشن می‌شود...
+              </p>
+              <p className="text-xs text-cyan-200/80">
+                در حال نمایش پرونده محرمانه روی پرده وایت‌برد سالن
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onSkipToLaunch}
+            className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-slate-200 text-xs font-bold cursor-pointer whitespace-nowrap shrink-0"
+          >
+            پرش به شلیک
+          </button>
+        </div>
+      )}
+
+      {/* ACT 4: Tactical Briefing Dialogue Card */}
       {mission.phase === 'briefing' && mission.currentBeat && (
         <div
           dir="rtl"
@@ -194,7 +269,7 @@ export const SadraMissionOverlay: React.FC<SadraMissionOverlayProps> = ({
         </div>
       )}
 
-      {/* ACT 3: Tactical Red Missile Launch Button Appears Right in Front of User! */}
+      {/* ACT 5: Tactical Red Missile Launch Button Appears Right in Front of User's Chair! */}
       {mission.phase === 'launch_ready' && (
         <div
           dir="rtl"
@@ -203,11 +278,11 @@ export const SadraMissionOverlay: React.FC<SadraMissionOverlayProps> = ({
         >
           <div className="flex items-center justify-center gap-2 text-red-300 text-xs font-extrabold">
             <Crosshair className="w-4 h-4 text-red-400 animate-spin" aria-hidden="true" />
-            <span>هدف قفل شد: سرور کلون جعلی سه‌بعدی نمایشگاه (FAKE-3D-CLONE)</span>
+            <span>هدف قفل شد: سرور نمایشگاه جعلی (FAKE-EXPO-SERVER)</span>
           </div>
 
           <p className="text-xs sm:text-sm text-amber-100/90 font-semibold">
-            کنسول شلیک روی میز جلوی شما فعال شد — برای نابودی کامل نسخه فیک، دکمه قرمز زیر (یا دکمه سه‌بعدی روی میز) را فشار دهید!
+            کنسول شلیک روی میز جلوی صندلی شما فعال شد — برای از کار انداختن سایت جعلی، دکمه قرمز زیر (یا دکمه سه‌بعدی روی میز) را فشار دهید!
           </p>
 
           <button
@@ -217,12 +292,12 @@ export const SadraMissionOverlay: React.FC<SadraMissionOverlayProps> = ({
             className="w-full py-3.5 px-6 rounded-2xl bg-gradient-to-l from-red-600 via-rose-500 to-orange-500 hover:from-red-500 hover:via-rose-400 hover:to-orange-400 text-white font-black text-sm sm:text-base flex items-center justify-center gap-2.5 shadow-xl border border-red-300/60 cursor-pointer transition-transform active:scale-[0.97]"
           >
             <Rocket className="w-5 h-5" aria-hidden="true" />
-            <span>شلیک موشک پاک‌سازی به سمت نسخه فیک!</span>
+            <span>شلیک موشک پاک‌سازی به سمت سرور جعلی!</span>
           </button>
         </div>
       )}
 
-      {/* ACT 4: Missile In Flight & Direct Hit on Fake Clone Target */}
+      {/* ACT 6: Missile In Flight & Direct Hit on Fake Exhibition Target */}
       {mission.phase === 'launching' && (
         <div
           dir="rtl"
@@ -234,8 +309,8 @@ export const SadraMissionOverlay: React.FC<SadraMissionOverlayProps> = ({
               <ShieldAlert className="w-4 h-4 text-red-400" aria-hidden="true" />
               <span>
                 {mission.launchProgress >= 0.68
-                  ? 'برخورد مستقیم! نسخه کلون جعلی سه‌بعدی نابود شد!'
-                  : 'موشک سایبری با سرعت ماخ ۴ در مسیر سرور نسخه فیک...'}
+                  ? 'برخورد مستقیم! سرور نمایشگاه جعلی به‌طور کامل از کار افتاد!'
+                  : 'موشک سایبری با سرعت ماخ ۴ در مسیر سرور نمایشگاه جعلی...'}
               </span>
             </span>
             <span className="font-mono text-sky-300" dir="ltr">
@@ -251,7 +326,7 @@ export const SadraMissionOverlay: React.FC<SadraMissionOverlayProps> = ({
         </div>
       )}
 
-      {/* ACT 5: Legend Trophy Ceremony Modal */}
+      {/* ACT 7: Legend Trophy Ceremony Modal */}
       {mission.phase === 'victory' && (
         <div
           dir="rtl"
@@ -272,7 +347,7 @@ export const SadraMissionOverlay: React.FC<SadraMissionOverlayProps> = ({
 
             <div className="space-y-2">
               <span className="inline-block px-3.5 py-1 rounded-full bg-amber-400/20 border border-amber-300/50 text-amber-200 text-xs font-extrabold">
-                درجه افتخاری ثبت شد: اسطوره نمایشگاه
+                پایان مخفی باز شد • درجه افتخاری: اسطوره نمایشگاه
               </span>
               <h2
                 data-testid="sadra-trophy-title"
@@ -281,7 +356,7 @@ export const SadraMissionOverlay: React.FC<SadraMissionOverlayProps> = ({
                 کاپ دفاع از نمایشگاه علوم پزشکی شیراز
               </h2>
               <p className="text-xs sm:text-sm text-sky-100/85 leading-relaxed">
-                تبریک! نسخه جعلی سه‌بعدی با موفقیت کامل پاک‌سازی شد و افتخار نمایشگاه اصلی مجتمع آموزشی علوم پزشکی شیراز برای همیشه حفظ گردید. شما اکنون یک{' '}
+                تبریک! سرور نمایشگاه جعلی که به نام مدرسه ما فعالیت می‌کرد با موفقیت کامل از کار افتاد و اعتبار نمایشگاه اصلی مجتمع آموزشی علوم پزشکی شیراز حفظ شد. شما اکنون یک{' '}
                 <strong className="text-amber-300">اسطوره</strong> نامیده می‌شوید!
               </p>
             </div>

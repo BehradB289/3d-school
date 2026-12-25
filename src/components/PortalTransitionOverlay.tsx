@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ArrowRight, Bot, Box, ExternalLink, Sparkles } from 'lucide-react';
+import { ArrowRight, Bot, Box, ExternalLink, Sparkles, Trophy } from 'lucide-react';
 import { VETREN_3D_WORLD_URL } from '../school/exhibitionProjects';
 import { toPersianDigits } from '../school/iranTimeLighting';
 import type { PortalSequencePhase, SeatPoint } from '../school/types';
@@ -7,53 +7,62 @@ import type { PortalSequencePhase, SeatPoint } from '../school/types';
 interface PortalTransitionOverlayProps {
   seatedSeat: SeatPoint | null;
   portalPhase: PortalSequencePhase;
+  sadraMissionActive: boolean;
+  currentPoints: number;
   onStandUp: () => void;
 }
 
 const STAR_ANGLES = Array.from({ length: 20 }, (_, i) => `${i * 18}deg`);
+const PORTAL_COUNTDOWN_SECONDS = 6;
 
 export const PortalTransitionOverlay: React.FC<PortalTransitionOverlayProps> = ({
   seatedSeat,
   portalPhase,
+  sadraMissionActive,
+  currentPoints,
   onStandUp,
 }) => {
-  const [countdown, setCountdown] = useState(3);
+  const [countdown, setCountdown] = useState(PORTAL_COUNTDOWN_SECONDS);
   const [launched, setLaunched] = useState(false);
   const autoLinkRef = useRef<HTMLAnchorElement | null>(null);
   const autoTriggeredRef = useRef(false);
 
   useEffect(() => {
     if (!seatedSeat || (portalPhase !== 'welcome' && portalPhase !== 'ready')) {
-      setCountdown(3);
+      setCountdown(PORTAL_COUNTDOWN_SECONDS);
       setLaunched(false);
       autoTriggeredRef.current = false;
       return;
     }
 
-    setCountdown(3);
+    setCountdown(PORTAL_COUNTDOWN_SECONDS);
     setLaunched(false);
     autoTriggeredRef.current = false;
 
-    const t2 = window.setTimeout(() => setCountdown(2), 1000);
-    const t1 = window.setTimeout(() => setCountdown(1), 2000);
-    const tGo = window.setTimeout(() => {
-      setCountdown(0);
-      setLaunched(true);
-      if (!autoTriggeredRef.current) {
-        autoTriggeredRef.current = true;
-        // Native anchor click respects iframe security (never uses window.open)
-        autoLinkRef.current?.click();
-      }
-    }, 3000);
+    const timers: number[] = [];
+    for (let s = 1; s < PORTAL_COUNTDOWN_SECONDS; s++) {
+      timers.push(window.setTimeout(() => setCountdown(PORTAL_COUNTDOWN_SECONDS - s), s * 1000));
+    }
+    timers.push(
+      window.setTimeout(() => {
+        setCountdown(0);
+        setLaunched(true);
+        if (!autoTriggeredRef.current) {
+          autoTriggeredRef.current = true;
+          // Native anchor click respects iframe security (never uses window.open)
+          autoLinkRef.current?.click();
+        }
+      }, PORTAL_COUNTDOWN_SECONDS * 1000)
+    );
 
     return () => {
-      window.clearTimeout(t2);
-      window.clearTimeout(t1);
-      window.clearTimeout(tGo);
+      for (const id of timers) {
+        window.clearTimeout(id);
+      }
     };
   }, [seatedSeat, portalPhase]);
 
-  if (!seatedSeat || seatedSeat.triggersSadraMission) return null;
+  if (!seatedSeat || sadraMissionActive) return null;
 
   // Normal campus chairs & benches (Basement, Lobby, Courtyards): clean stand-up HUD bar, NO portal!
   if (portalPhase === 'idle') {
@@ -247,11 +256,32 @@ export const PortalTransitionOverlay: React.FC<PortalTransitionOverlayProps> = (
               <div className="h-2.5 w-full rounded-full bg-white/10 overflow-hidden p-0.5">
                 <div
                   className="h-full rounded-full bg-gradient-to-l from-cyan-300 via-sky-400 to-violet-400 transition-all duration-700 ease-out"
-                  style={{ width: `${launched ? 100 : ((3 - countdown) / 3) * 100 + 18}%` }}
+                  style={{
+                    width: `${launched ? 100 : ((PORTAL_COUNTDOWN_SECONDS - countdown) / PORTAL_COUNTDOWN_SECONDS) * 86 + 14}%`,
+                  }}
                 />
               </div>
               <p dir="ltr" className="text-[11px] font-mono text-sky-300/85">
                 behradb289.github.io/3d-v
+              </p>
+            </div>
+
+            {/* Secret 100-Point Easter-Egg Invitation Box */}
+            <div
+              data-testid="portal-easter-egg-hint"
+              className="rounded-2xl bg-amber-400/12 border border-amber-300/45 px-4 py-3 text-right space-y-1"
+            >
+              <div className="flex items-center justify-between gap-2 text-xs font-extrabold text-amber-200">
+                <span className="flex items-center gap-1.5">
+                  <Trophy className="w-4 h-4 text-amber-300 shrink-0" aria-hidden="true" />
+                  <span>پایان مخفی نمایشگاه (ایستر اگ)</span>
+                </span>
+                <span className="text-[11px] font-bold text-amber-100/90">
+                  امتیاز شما: {toPersianDigits(String(currentPoints))} از ۱۰۰
+                </span>
+              </div>
+              <p className="text-xs text-amber-50/90 leading-relaxed font-semibold">
+                اگر نمی‌خواهید وارد دنیای دیگر شوید، می‌توانید در مدرسه بمانید، ۱۰۰ امتیاز جمع کنید و پایان مخفی (ایستر اگ) نمایشگاه را بگیرید!
               </p>
             </div>
 
@@ -271,10 +301,10 @@ export const PortalTransitionOverlay: React.FC<PortalTransitionOverlayProps> = (
                 type="button"
                 data-testid="stand-up-button"
                 onClick={onStandUp}
-                className="w-full py-2.5 px-4 rounded-xl bg-white/8 hover:bg-white/16 border border-white/15 text-slate-100 font-bold text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                className="w-full py-2.5 px-4 rounded-xl bg-amber-400/16 hover:bg-amber-400/26 border border-amber-300/45 text-amber-100 font-extrabold text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
               >
                 <ArrowRight className="w-4 h-4" aria-hidden="true" />
-                <span>بازگشت به سالن ابن سینا</span>
+                <span>می‌مانم در مدرسه برای جمع‌آوری ۱۰۰ امتیاز (ایستر اگ)</span>
               </button>
             </div>
           </div>

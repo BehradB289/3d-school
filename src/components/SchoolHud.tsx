@@ -29,9 +29,6 @@ import {
   AVICENNA_UNLOCK_POINTS,
   canAccessViewpoint,
   canEnterAvicenna,
-  canEnterSadra,
-  getRequiredHallForViewpoint,
-  SADRA_UNLOCK_POINTS,
 } from '../school/progression';
 import { STORY_CHAPTERS } from '../school/storyline';
 import type {
@@ -125,7 +122,6 @@ export const SchoolHud: React.FC<SchoolHudProps> = ({
   const hoveredMeta = hoveredProject ? SCHOOL_DIVISION_META[hoveredProject.schoolDivision] : null;
   const activeChapter = STORY_CHAPTERS[storyChapterIndex] ?? STORY_CHAPTERS[0];
   const avicennaUnlocked = canEnterAvicenna(progress);
-  const sadraUnlocked = canEnterSadra(progress);
 
   return (
     <>
@@ -355,7 +351,10 @@ export const SchoolHud: React.FC<SchoolHudProps> = ({
                   </button>
                 </div>
 
-                <div className="rounded-xl bg-white/5 border border-white/10 p-2.5 space-y-2">
+                <div
+                  data-testid="settings-score-gates-card"
+                  className="rounded-xl bg-white/5 border border-white/10 p-2.5 space-y-2"
+                >
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-xs font-bold text-amber-200 flex items-center gap-1.5">
                       {progress.gatesEnabled ? (
@@ -363,7 +362,7 @@ export const SchoolHud: React.FC<SchoolHudProps> = ({
                       ) : (
                         <Unlock className="w-3.5 h-3.5 text-emerald-300" aria-hidden="true" />
                       )}
-                      <span>سیستم امتیاز و قفل سالن‌ها</span>
+                      <span>سیستم امتیاز نمایشگاه</span>
                     </span>
                     <button
                       type="button"
@@ -386,27 +385,17 @@ export const SchoolHud: React.FC<SchoolHudProps> = ({
                     <span>{toPersianDigits(String(progress.viewedBoothIds.length))} از ۵۰ غرفه</span>
                   </div>
 
-                  <div className="grid grid-cols-2 gap-1.5 text-[10px] font-bold">
-                    <div
-                      className={`px-2 py-1 rounded-lg border flex items-center justify-between ${
-                        avicennaUnlocked
-                          ? 'bg-emerald-500/15 border-emerald-400/35 text-emerald-200'
-                          : 'bg-white/5 border-white/10 text-slate-400'
-                      }`}
-                    >
-                      <span>ابن‌سینا ({toPersianDigits(String(AVICENNA_UNLOCK_POINTS))})</span>
-                      <span>{avicennaUnlocked ? 'باز' : 'قفل'}</span>
-                    </div>
-                    <div
-                      className={`px-2 py-1 rounded-lg border flex items-center justify-between ${
-                        sadraUnlocked
-                          ? 'bg-emerald-500/15 border-emerald-400/35 text-emerald-200'
-                          : 'bg-white/5 border-white/10 text-slate-400'
-                      }`}
-                    >
-                      <span>صدرا ({toPersianDigits(String(SADRA_UNLOCK_POINTS))})</span>
-                      <span>{sadraUnlocked ? 'باز' : 'قفل'}</span>
-                    </div>
+                  <div
+                    className={`px-2.5 py-1.5 rounded-lg border flex items-center justify-between text-[10px] font-bold ${
+                      avicennaUnlocked
+                        ? 'bg-emerald-500/15 border-emerald-400/35 text-emerald-200'
+                        : 'bg-white/5 border-white/10 text-slate-300'
+                    }`}
+                  >
+                    <span>
+                      سالن اجتماعات ابن‌سینا ({toPersianDigits(String(AVICENNA_UNLOCK_POINTS))} امتیاز)
+                    </span>
+                    <span>{avicennaUnlocked ? 'باز' : 'قفل'}</span>
                   </div>
                 </div>
               </div>
@@ -418,11 +407,10 @@ export const SchoolHud: React.FC<SchoolHudProps> = ({
                   <span>بخش‌های مدارس و غرفه‌ها</span>
                 </span>
                 <div className="grid grid-cols-2 gap-1.5">
-                  {VIEWPOINTS.map((vp) => {
+                  {VIEWPOINTS.filter((vp) => vp.id !== 'sadra_hall').map((vp) => {
                     const isActive = cameraMode === 'walk' && activeView === vp.id;
                     const locked = !canAccessViewpoint(progress, vp.id);
-                    const reqHall = getRequiredHallForViewpoint(vp.id);
-                    const reqPts = reqHall === 'sadra' ? SADRA_UNLOCK_POINTS : AVICENNA_UNLOCK_POINTS;
+                    const reqPts = AVICENNA_UNLOCK_POINTS;
                     return (
                       <button
                         key={vp.id}

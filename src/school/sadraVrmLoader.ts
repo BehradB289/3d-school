@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { VRMLoaderPlugin, type VRM } from '@pixiv/three-vrm';
-import type { SadraDialogueBeat } from './types';
+import { VRMLoaderPlugin, VRMUtils, type VRM } from '@pixiv/three-vrm';
+import { expDamp } from './physics';
+import type { SadraDialogueBeat, SeatPoint } from './types';
 
 export interface SadraCharacterConfig {
   id: string;
@@ -14,7 +15,7 @@ export interface SadraCharacterConfig {
   shirtColor: number;
   skinColor: number;
   hairColor: number;
-  /** Waypoints from Sadra doorway (-16.20, -37.15) to their briefing seat or lectern position. */
+  /** Default waypoints from Sadra doorway (-16.20, -37.20) to their briefing seat or lectern position. */
   waypoints: Array<[number, number]>;
   finalPose: 'standing' | 'seated';
   finalYaw: number;
@@ -23,7 +24,7 @@ export interface SadraCharacterConfig {
 
 /**
  * Exact 5 VRM character slots loaded automatically from `public/vrm/<fileName>`.
- * If a `.vrm` file has not been uploaded yet, an articulated stylized 3D tactical agent stands in seamlessly!
+ * If a `.vrm` file has not been uploaded yet, an articulated stylized 3D tactical agent stands in seamlessly.
  */
 export const SADRA_CHARACTERS: SadraCharacterConfig[] = [
   {
@@ -39,18 +40,18 @@ export const SADRA_CHARACTERS: SadraCharacterConfig[] = [
     hairColor: 0x1c1917,
     waypoints: [
       [-16.2, -37.2],
-      [-16.2, -38.4],
-      [-15.85, -42.0],
+      [-15.45, -37.65],
+      [-15.75, -42.05],
     ],
     finalPose: 'standing',
-    finalYaw: -Math.PI / 2 + 0.45,
-    entryDelaySec: 0.15,
+    finalYaw: -Math.PI / 2 + 0.42,
+    entryDelaySec: 0.1,
   },
   {
     id: 'analyst',
     fileName: 'analyst.vrm',
     name: 'تحلیل‌گر امنیت',
-    role: 'متخصص رصد کلون‌های جعلی',
+    role: 'متخصص شناسایی نمایشگاه‌های جعلی',
     callsign: 'CYBER-2',
     accentHex: '#38bdf8',
     suitColor: 0x0f2744,
@@ -62,17 +63,17 @@ export const SADRA_CHARACTERS: SadraCharacterConfig[] = [
       [-16.2, -38.35],
       [-16.3, -42.3],
       [-18.3, -42.3],
-      [-18.3, -41.7],
+      [-18.3, -41.58],
     ],
     finalPose: 'seated',
-    finalYaw: 0.42,
+    finalYaw: 0.45,
     entryDelaySec: 0.55,
   },
   {
     id: 'tech_lead',
     fileName: 'tech_lead.vrm',
     name: 'مدیر فنی سه‌بعدی',
-    role: 'معمار اصلی نمایشگاه مدرسه',
+    role: 'معمار سامانه نمایشگاه مدرسه',
     callsign: 'ENGINE-3',
     accentHex: '#a78bfa',
     suitColor: 0x27203d,
@@ -83,10 +84,10 @@ export const SADRA_CHARACTERS: SadraCharacterConfig[] = [
       [-16.2, -37.2],
       [-16.4, -38.35],
       [-18.3, -38.35],
-      [-18.3, -39.1],
+      [-18.3, -39.22],
     ],
     finalPose: 'seated',
-    finalYaw: Math.PI - 0.42,
+    finalYaw: Math.PI - 0.45,
     entryDelaySec: 0.95,
   },
   {
@@ -105,7 +106,7 @@ export const SADRA_CHARACTERS: SadraCharacterConfig[] = [
       [-16.2, -38.35],
       [-16.3, -42.3],
       [-21.2, -42.3],
-      [-21.2, -41.7],
+      [-21.2, -41.58],
     ],
     finalPose: 'seated',
     finalYaw: 0.52,
@@ -126,7 +127,7 @@ export const SADRA_CHARACTERS: SadraCharacterConfig[] = [
       [-16.2, -37.2],
       [-16.4, -38.35],
       [-21.2, -38.35],
-      [-21.2, -39.1],
+      [-21.2, -39.22],
     ],
     finalPose: 'seated',
     finalYaw: Math.PI - 0.52,
@@ -142,31 +143,31 @@ export const SADRA_DIALOGUE_BEATS: SadraDialogueBeat[] = [
     speakerRole: 'فرمانده تیم دفاع نمایشگاه',
     callsign: 'ALPHA-1',
     accentHex: '#f59e0b',
-    text: 'خوش آمدید همرزم! درها بسته شد و نور اتاق عملیات کم شد. یک گزارش اضطراری روی تخته پرژکتور داریم...',
+    text: 'خوش آمدید همرزم! درها بسته شد، چراغ‌ها خاموش شد و پرژکتور اتاق عملیات روشن شد. یک پرونده فوری روی تخته داریم...',
     projectorMode: 'alert',
-    durationSec: 4.5,
+    durationSec: 4.8,
   },
   {
     id: 'beat_2',
     speakerId: 'analyst',
     speakerName: 'تحلیل‌گر امنیت',
-    speakerRole: 'متخصص رصد کلون‌های جعلی',
+    speakerRole: 'متخصص شناسایی نمایشگاه‌های جعلی',
     callsign: 'CYBER-2',
     accentHex: '#38bdf8',
-    text: 'گروهی بدون کوچک‌ترین هماهنگی از روی پروژه سه‌بعدی مدرسه ما یک کلون فیک ساخته‌اند و به اسم نمایشگاه اصلی جا زده‌اند!',
+    text: 'گروهی غیرمجاز یک نمایشگاه مجازی جعلی به نام مجتمع آموزشی علوم پزشکی شیراز راه انداخته‌اند و می‌خواهند بازدیدکنندگان را به سایت تقلبی خودشان بکشانند!',
     projectorMode: 'alert',
-    durationSec: 5.0,
+    durationSec: 5.2,
   },
   {
     id: 'beat_3',
     speakerId: 'tech_lead',
     speakerName: 'مدیر فنی سه‌بعدی',
-    speakerRole: 'معمار اصلی نمایشگاه مدرسه',
+    speakerRole: 'معمار سامانه نمایشگاه مدرسه',
     callsign: 'ENGINE-3',
     accentHex: '#a78bfa',
-    text: 'مدل‌ها و ایده ما را کپی کرده‌اند، اما در سرور نسخه جعلی‌شان یک حفره بزرگ پیدا کردیم که اجازه پاک‌سازی کاملش را می‌دهد.',
+    text: 'سامانه امنیتی ما سرور نمایشگاه جعلی را بررسی کرد و دقیقاً همان نقطه ضعفی را یافت که با یک فرمان پاک‌سازی، کل سایت تقلبی را از دسترس خارج می‌کند.',
     projectorMode: 'tracking',
-    durationSec: 5.0,
+    durationSec: 5.2,
   },
   {
     id: 'beat_4',
@@ -175,7 +176,7 @@ export const SADRA_DIALOGUE_BEATS: SadraDialogueBeat[] = [
     speakerRole: 'واحد اطلاعات و مختصات هدف',
     callsign: 'RADAR-4',
     accentHex: '#22d3ee',
-    text: 'تخته را ببینید! ماهواره دقیقاً روی سرور نسخه فیک قفل شد — مختصات کلون جعلی همین الان روی رادار مشخص است.',
+    text: 'تخته پرژکتور را ببینید! ماهواره دقیقاً روی سرور نمایشگاه جعلی قفل شد — مختصات هدف همین الان روی رادار مشخص است.',
     projectorMode: 'tracking',
     durationSec: 4.8,
   },
@@ -186,7 +187,7 @@ export const SADRA_DIALOGUE_BEATS: SadraDialogueBeat[] = [
     speakerRole: 'اپراتور سامانه موشک سایبری',
     callsign: 'SHIELD-5',
     accentHex: '#34d399',
-    text: 'موشک سایبری پاک‌سازی مسلح شد! کنسول قرمز شلیک روی میز دقیقاً جلوی شما فعال شده است.',
+    text: 'موشک سایبری دفاعی مسلح شد! کنسول قرمز شلیک روی میز دقیقاً روبه‌روی صندلی شما فعال شده است.',
     projectorMode: 'armed',
     durationSec: 4.6,
   },
@@ -197,11 +198,196 @@ export const SADRA_DIALOGUE_BEATS: SadraDialogueBeat[] = [
     speakerRole: 'فرمانده تیم دفاع نمایشگاه',
     callsign: 'ALPHA-1',
     accentHex: '#ef4444',
-    text: 'نوبت شماست! دکمه قرمز شلیک را بزنید، نسخه فیک را برای همیشه نابود کنید و از افتخار نمایشگاه علوم پزشکی شیراز دفاع کنید!',
+    text: 'تصمیم با شماست! دکمه قرمز شلیک را بزنید تا سایت جعلی برای همیشه غیرفعال شود و از افتخار نمایشگاه علوم پزشکی شیراز دفاع کنید!',
     projectorMode: 'armed',
-    durationSec: 4.5,
+    durationSec: 4.8,
   },
 ];
+
+export interface DynamicAgentStation {
+  waypoints: Array<[number, number]>;
+  finalPose: 'standing' | 'seated';
+  finalYaw: number;
+  switchWaypointIndex?: number;
+}
+
+export interface SadraSeatBriefingLayout {
+  playerCamPos: [number, number, number];
+  launchConsolePos: [number, number, number];
+  launchConsoleYaw: number;
+  commanderLightSwitchPos: [number, number];
+  commanderStandPos: [number, number];
+  stationsById: Record<string, DynamicAgentStation>;
+}
+
+const WHITEBOARD_X = -14.58;
+const WHITEBOARD_Z = -40.25;
+const TABLE_TOP_Y = -1.4 + 0.76 + 0.025;
+const DOOR_ENTRY_X = -16.2;
+const DOOR_ENTRY_Z = -37.2;
+const LIGHT_SWITCH_POS: [number, number] = [-15.35, -37.55];
+
+interface CandidateChair {
+  x: number;
+  z: number;
+  side: 'north' | 'south';
+}
+
+const EXECUTIVE_CHAIRS: CandidateChair[] = [
+  // North executive chairs along table (Z = -41.58)
+  { x: -18.3, z: -41.58, side: 'north' },
+  { x: -19.95, z: -41.58, side: 'north' },
+  { x: -21.6, z: -41.58, side: 'north' },
+  { x: -23.25, z: -41.58, side: 'north' },
+  { x: -24.9, z: -41.58, side: 'north' },
+  { x: -26.55, z: -41.58, side: 'north' },
+  // South executive chairs along table (Z = -39.22)
+  { x: -18.3, z: -39.22, side: 'south' },
+  { x: -19.95, z: -39.22, side: 'south' },
+  { x: -21.6, z: -39.22, side: 'south' },
+  { x: -23.25, z: -39.22, side: 'south' },
+  { x: -24.9, z: -39.22, side: 'south' },
+  { x: -26.55, z: -39.22, side: 'south' },
+];
+
+function pointToSegmentDist(
+  px: number,
+  pz: number,
+  ax: number,
+  az: number,
+  bx: number,
+  bz: number
+): { dist: number; t: number } {
+  const vx = bx - ax;
+  const vz = bz - az;
+  const lenSq = vx * vx + vz * vz;
+  if (lenSq < 1e-6) return { dist: Math.hypot(px - ax, pz - az), t: 0 };
+  const t = Math.max(0, Math.min(1, ((px - ax) * vx + (pz - az) * vz) / lenSq));
+  const cx = ax + vx * t;
+  const cz = az + vz * t;
+  return { dist: Math.hypot(px - cx, pz - cz), t };
+}
+
+function buildChairWaypoints(chair: CandidateChair): Array<[number, number]> {
+  if (chair.side === 'north') {
+    return [
+      [DOOR_ENTRY_X, DOOR_ENTRY_Z],
+      [-16.15, -38.35],
+      [-16.15, -42.32],
+      [chair.x, -42.32],
+      [chair.x, chair.z],
+    ];
+  }
+  return [
+    [DOOR_ENTRY_X, DOOR_ENTRY_Z],
+    [-16.4, -38.38],
+    [chair.x, -38.38],
+    [chair.x, chair.z],
+  ];
+}
+
+/**
+ * Pure, unit-testable choreographer that seats the player on ANY Sadra Hall chair they clicked
+ * while automatically placing all 5 VRM characters and the 3D red missile launch console so
+ * ZERO heads block the player's sightline to the glowing East projector whiteboard!
+ */
+export function computeBriefingLayoutForSeat(seat: SeatPoint): SadraSeatBriefingLayout {
+  // Natural seated adult eye level above executive chair backs & walnut tabletop
+  const camY = seat.y + 1.38;
+  // Sit directly in the player's chosen chair!
+  const camX = seat.x;
+  const camZ = seat.z;
+
+  // Commander stands proudly right beside the glowing East whiteboard on the opposite Z flank so screen stays 100% clear
+  const playerOnNorth = camZ < -40.4;
+  const commanderStandPos: [number, number] = playerOnNorth ? [-16.05, -39.1] : [-16.05, -41.55];
+  const commanderYaw = Math.atan2(camX - commanderStandPos[0], camZ - commanderStandPos[1]);
+
+  // Filter candidate executive chairs so NO agent takes the player's chair, clips camera edge, or blocks whiteboard sightline!
+  const scoredChairs = EXECUTIVE_CHAIRS.filter((c) => {
+    const distToPlayer = Math.hypot(c.x - camX, c.z - camZ);
+    if (distToPlayer < 1.85) return false;
+    const seg = pointToSegmentDist(c.x, c.z, camX, camZ, WHITEBOARD_X, WHITEBOARD_Z);
+    // Reject any chair directly between the player and the East whiteboard
+    if (seg.t > 0.03 && seg.t < 0.96 && seg.dist < 0.92) return false;
+    return true;
+  }).sort((a, b) => {
+    // Prefer chairs visibly ahead/across from the player toward the East whiteboard, balanced across North & South
+    const score = (c: CandidateChair) => {
+      const forwardBonus = c.x > camX - 0.8 && c.x < -17.5 ? -3.4 : 0;
+      const distFromWB = Math.abs(c.x - -20.5);
+      const oppositeSideBonus = (playerOnNorth && c.side === 'south') || (!playerOnNorth && c.side === 'north') ? -1.8 : 0;
+      return forwardBonus + distFromWB * 0.45 + oppositeSideBonus;
+    };
+    return score(a) - score(b);
+  });
+
+  // Pick up to 4 well-spaced chairs (prefer balanced spread >= 1.55m apart)
+  const chosen: CandidateChair[] = [];
+  for (const cand of scoredChairs) {
+    if (chosen.length >= 4) break;
+    if (chosen.some((p) => Math.hypot(p.x - cand.x, p.z - cand.z) < 1.55)) continue;
+    chosen.push(cand);
+  }
+  // Fallback in rare corner case: fill any remaining from non-player chairs
+  for (const cand of EXECUTIVE_CHAIRS) {
+    if (chosen.length >= 4) break;
+    if (Math.hypot(cand.x - camX, cand.z - camZ) < 1.35) continue;
+    if (chosen.some((p) => Math.hypot(p.x - cand.x, p.z - cand.z) < 1.2)) continue;
+    chosen.push(cand);
+  }
+
+  const seatedIds = ['analyst', 'tech_lead', 'intel', 'defender'];
+  const stationsById: Record<string, DynamicAgentStation> = {
+    commander: {
+      waypoints: [
+        [DOOR_ENTRY_X, DOOR_ENTRY_Z],
+        LIGHT_SWITCH_POS,
+        commanderStandPos,
+      ],
+      finalPose: 'standing',
+      finalYaw: commanderYaw,
+      switchWaypointIndex: 1,
+    },
+  };
+
+  seatedIds.forEach((id, idx) => {
+    const ch = chosen[idx] ?? EXECUTIVE_CHAIRS[idx];
+    // Face smoothly inward toward the table & slightly angled toward the East whiteboard!
+    const lookTargetX = Math.min(WHITEBOARD_X, ch.x + 2.8);
+    const lookTargetZ = -40.4;
+    const yaw = Math.atan2(lookTargetX - ch.x, lookTargetZ - ch.z);
+    stationsById[id] = {
+      waypoints: buildChairWaypoints(ch),
+      finalPose: 'seated',
+      finalYaw: yaw,
+    };
+  });
+
+  // Position the 3D Red Missile Launch Console neatly on the conference table right in front of the player's sightline!
+  // Compute a point ~1.45m along the player->whiteboard vector clamped safely onto the walnut tabletop.
+  const dirX = WHITEBOARD_X - camX;
+  const dirZ = WHITEBOARD_Z - camZ;
+  const dirLen = Math.max(0.01, Math.hypot(dirX, dirZ));
+  const ux = dirX / dirLen;
+  const uz = dirZ / dirLen;
+
+  let consoleX = camX + ux * 1.55;
+  let consoleZ = camZ + uz * 1.55;
+  // Clamp onto the walnut conference table footprint (X: -28.0..-17.1, Z: -41.28..-39.52)
+  consoleX = Math.max(-27.9, Math.min(-17.2, consoleX));
+  consoleZ = Math.max(-41.22, Math.min(-39.58, consoleZ));
+  const consoleYaw = Math.atan2(camX - consoleX, camZ - consoleZ);
+
+  return {
+    playerCamPos: [camX, camY, camZ],
+    launchConsolePos: [consoleX, TABLE_TOP_Y, consoleZ],
+    launchConsoleYaw: consoleYaw,
+    commanderLightSwitchPos: LIGHT_SWITCH_POS,
+    commanderStandPos,
+    stationsById,
+  };
+}
 
 interface ProceduralRigParts {
   root: THREE.Group;
@@ -232,97 +418,90 @@ function createProceduralAgentRig(cfg: SadraCharacterConfig): ProceduralRigParts
   const shoeMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.4, metalness: 0.2 });
 
   const hips = new THREE.Group();
-  hips.position.y = 0.88;
+  hips.position.y = 0.86;
   root.add(hips);
 
-  // Pelvis / Belt
-  const pelvis = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.14, 0.2), suitMat);
+  const pelvis = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.13, 0.19), suitMat);
   hips.add(pelvis);
 
-  // Legs
   const buildLeg = (xOff: number) => {
     const leg = new THREE.Group();
     leg.position.set(xOff, -0.04, 0);
-    const thigh = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.056, 0.44, 10), suitMat);
-    thigh.position.y = -0.22;
+    const thigh = new THREE.Mesh(new THREE.CylinderGeometry(0.064, 0.052, 0.42, 10), suitMat);
+    thigh.position.y = -0.21;
     leg.add(thigh);
-    const shin = new THREE.Mesh(new THREE.CylinderGeometry(0.054, 0.046, 0.4, 10), suitMat);
-    shin.position.y = -0.62;
+    const shin = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.044, 0.38, 10), suitMat);
+    shin.position.y = -0.6;
     leg.add(shin);
-    const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.08, 0.22), shoeMat);
-    shoe.position.set(0, -0.82, 0.04);
+    const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.095, 0.075, 0.2), shoeMat);
+    shoe.position.set(0, -0.8, 0.038);
     leg.add(shoe);
     hips.add(leg);
     return leg;
   };
-  const leftLeg = buildLeg(-0.1);
-  const rightLeg = buildLeg(0.1);
+  const leftLeg = buildLeg(-0.095);
+  const rightLeg = buildLeg(0.095);
 
-  // Torso (Suit jacket + shirt V + glowing tactical collar/tie badge)
   const torso = new THREE.Group();
-  torso.position.y = 0.08;
+  torso.position.y = 0.07;
   hips.add(torso);
 
-  const chest = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.48, 0.22), suitMat);
-  chest.position.y = 0.24;
+  const chest = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.46, 0.21), suitMat);
+  chest.position.y = 0.23;
   torso.add(chest);
 
-  const shirtFront = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.36, 0.23), shirtMat);
-  shirtFront.position.set(0, 0.28, 0.006);
+  const shirtFront = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.34, 0.22), shirtMat);
+  shirtFront.position.set(0, 0.27, 0.006);
   torso.add(shirtFront);
 
-  const tie = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.28, 0.24), accentMat);
-  tie.position.set(0, 0.26, 0.01);
+  const tie = new THREE.Mesh(new THREE.BoxGeometry(0.042, 0.26, 0.23), accentMat);
+  tie.position.set(0, 0.25, 0.01);
   torso.add(tie);
 
-  // Arms
   const buildArm = (xOff: number) => {
     const arm = new THREE.Group();
-    arm.position.set(xOff, 0.44, 0);
-    const upper = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.048, 0.3, 10), suitMat);
-    upper.position.y = -0.15;
+    arm.position.set(xOff, 0.42, 0);
+    const upper = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.045, 0.28, 10), suitMat);
+    upper.position.y = -0.14;
     arm.add(upper);
-    const fore = new THREE.Mesh(new THREE.CylinderGeometry(0.046, 0.038, 0.28, 10), suitMat);
-    fore.position.y = -0.42;
+    const fore = new THREE.Mesh(new THREE.CylinderGeometry(0.044, 0.036, 0.26, 10), suitMat);
+    fore.position.y = -0.4;
     arm.add(fore);
-    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.044, 10, 8), skinMat);
-    hand.position.y = -0.58;
+    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.042, 10, 8), skinMat);
+    hand.position.y = -0.55;
     arm.add(hand);
     torso.add(arm);
     return arm;
   };
-  const leftArm = buildArm(-0.24);
-  const rightArm = buildArm(0.24);
+  const leftArm = buildArm(-0.23);
+  const rightArm = buildArm(0.23);
 
-  // Head + Hair + Tactical Visor Eyes
   const head = new THREE.Group();
-  head.position.set(0, 0.56, 0);
+  head.position.set(0, 0.54, 0);
   torso.add(head);
 
-  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.058, 0.1, 10), skinMat);
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.054, 0.09, 10), skinMat);
   neck.position.y = -0.02;
   head.add(neck);
 
-  const skull = new THREE.Mesh(new THREE.SphereGeometry(0.135, 16, 14), skinMat);
-  skull.position.y = 0.11;
+  const skull = new THREE.Mesh(new THREE.SphereGeometry(0.128, 16, 14), skinMat);
+  skull.position.y = 0.1;
   skull.scale.set(0.95, 1.08, 0.96);
   head.add(skull);
 
   const hair = new THREE.Mesh(
-    new THREE.SphereGeometry(0.142, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.58),
+    new THREE.SphereGeometry(0.134, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.58),
     hairMat
   );
-  hair.position.set(0, 0.13, -0.012);
+  hair.position.set(0, 0.12, -0.012);
   head.add(hair);
 
-  // Glowing Tactical Visor / Eyepiece (Call-of-Duty cyber-ops vibe!)
-  const visor = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.042, 0.06), accentMat);
-  visor.position.set(0, 0.125, 0.11);
+  const visor = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.04, 0.055), accentMat);
+  visor.position.set(0, 0.115, 0.105);
   head.add(visor);
 
-  // Subtle glowing ring at feet/base that pulses when this character is speaking
   const speakRing = new THREE.Mesh(
-    new THREE.RingGeometry(0.26, 0.34, 24),
+    new THREE.RingGeometry(0.24, 0.32, 24),
     new THREE.MeshBasicMaterial({
       color: new THREE.Color(cfg.accentHex),
       transparent: true,
@@ -338,7 +517,14 @@ function createProceduralAgentRig(cfg: SadraCharacterConfig): ProceduralRigParts
   return { root, hips, torso, head, leftArm, rightArm, leftLeg, rightLeg, speakRing };
 }
 
-export type ActorPoseMode = 'hidden' | 'walking' | 'standing' | 'seated' | 'celebrating';
+export type ActorPoseMode = 'hidden' | 'walking' | 'flipping_switch' | 'standing' | 'seated' | 'celebrating';
+
+function dampAngle(current: number, target: number, lambda: number, dt: number): number {
+  let diff = target - current;
+  while (diff > Math.PI) diff -= Math.PI * 2;
+  while (diff < -Math.PI) diff += Math.PI * 2;
+  return current + diff * (1 - Math.exp(-lambda * dt));
+}
 
 export class SadraCharacterActor {
   public readonly config: SadraCharacterConfig;
@@ -348,21 +534,40 @@ export class SadraCharacterActor {
   public vrmLoaded = false;
 
   private readonly floorY = -1.4;
+  private activeWaypoints: Array<[number, number]>;
+  public activeFinalPose: 'standing' | 'seated';
+  private activeFinalYaw: number;
+
   private walkDistance = 0;
   private totalPathLen = 0;
   private segmentLens: number[] = [];
+  private currentYaw = Math.PI;
+
+  // VRM proportional calibration (handles both chibi & human VRM proportions cleanly!)
+  private vrmBaseY = 0;
+  private vrmIsChibi = false;
+  private vrmStandingHipsY = 0.85;
+  private vrmSitOffsetY = 0;
 
   constructor(config: SadraCharacterConfig) {
     this.config = config;
+    this.activeWaypoints = config.waypoints;
+    this.activeFinalPose = config.finalPose;
+    this.activeFinalYaw = config.finalYaw;
+
     this.container = new THREE.Group();
     this.container.name = `sadra_actor_slot_${config.id}`;
     this.container.visible = false;
 
     this.fallback = createProceduralAgentRig(config);
     this.container.add(this.fallback.root);
+    this.rebuildPathMetrics();
+  }
 
-    // Precompute waypoint lengths for smooth constant-speed entry walk
-    const pts = config.waypoints;
+  private rebuildPathMetrics(): void {
+    this.segmentLens = [];
+    this.totalPathLen = 0;
+    const pts = this.activeWaypoints;
     for (let i = 0; i < pts.length - 1; i++) {
       const len = Math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]);
       this.segmentLens.push(len);
@@ -373,6 +578,13 @@ export class SadraCharacterActor {
     }
   }
 
+  public setDynamicStation(station: DynamicAgentStation): void {
+    this.activeWaypoints = station.waypoints;
+    this.activeFinalPose = station.finalPose;
+    this.activeFinalYaw = station.finalYaw;
+    this.rebuildPathMetrics();
+  }
+
   public attachVrm(vrm: VRM): void {
     if (this.vrm) {
       this.container.remove(this.vrm.scene);
@@ -380,15 +592,34 @@ export class SadraCharacterActor {
     this.vrm = vrm;
     this.vrmLoaded = true;
 
-    // Normalize VRM scale to ~1.68m tall and ground cleanly on Y = 0 local floor
-    const box = new THREE.Box3().setFromObject(vrm.scene);
-    const height = box.max.y - box.min.y;
-    if (height > 0.25 && height < 6.0) {
-      const scale = 1.68 / height;
-      vrm.scene.scale.setScalar(scale);
+    // Normalize VRM 0.x facing direction (+Z forward) so characters NEVER walk backward or face away!
+    try {
+      VRMUtils.rotateVRM0(vrm);
+    } catch {
+      // VRM 1.0 or already normalized
     }
-    box.setFromObject(vrm.scene);
-    vrm.scene.position.y -= box.min.y;
+
+    // Measure raw proportions to distinguish chibi avatars (wide head/body ratio) from realistic humanoids
+    vrm.scene.updateMatrixWorld(true);
+    const rawBox = new THREE.Box3().setFromObject(vrm.scene);
+    const rawH = Math.max(0.1, rawBox.max.y - rawBox.min.y);
+    const rawW = Math.max(rawBox.max.x - rawBox.min.x, rawBox.max.z - rawBox.min.z);
+    this.vrmIsChibi = rawW / rawH > 0.44;
+
+    // Chibi avatars look expressive & clearly visible above executive chairs at ~1.22m tall!
+    const targetHeight = this.vrmIsChibi ? 1.22 : 1.62;
+    const scale = targetHeight / rawH;
+    vrm.scene.scale.setScalar(scale);
+
+    vrm.scene.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(vrm.scene);
+    this.vrmBaseY = -box.min.y;
+    vrm.scene.position.y = this.vrmBaseY;
+
+    const hips = vrm.humanoid?.getNormalizedBoneNode('hips');
+    this.vrmStandingHipsY = hips ? Math.max(0.25, hips.position.y) : 0.82;
+    // Lift seated chibi avatars cleanly onto the executive leather cushion so face & gesturing arms clear the tabletop & backrest!
+    this.vrmSitOffsetY = this.vrmIsChibi ? 0.30 : -0.04;
 
     this.fallback.root.visible = false;
     this.container.add(vrm.scene);
@@ -396,31 +627,45 @@ export class SadraCharacterActor {
 
   public resetToDoorway(): void {
     this.walkDistance = 0;
-    const start = this.config.waypoints[0];
+    const start = this.activeWaypoints[0];
     if (start) {
       this.container.position.set(start[0], this.floorY, start[1]);
     }
-    this.container.rotation.y = Math.PI;
+    this.currentYaw = Math.PI;
+    this.container.rotation.y = this.currentYaw;
     this.container.visible = false;
   }
 
   /**
-   * Advances entry walk along waypoints. Returns true once the character has reached their final seat/lectern.
+   * Walks character up to a specific waypoint index (used so Commander pauses right at the light switch!).
    */
-  public stepEntryWalk(missionTime: number, dt: number, elapsed: number): boolean {
+  public stepWalkToWaypoint(
+    missionTime: number,
+    dt: number,
+    elapsed: number,
+    maxWaypointIndex?: number
+  ): boolean {
     if (missionTime < this.config.entryDelaySec) {
       this.container.visible = false;
       return false;
     }
     this.container.visible = true;
-    const speed = 2.65;
-    this.walkDistance = Math.min(this.totalPathLen, this.walkDistance + speed * dt);
 
-    const pts = this.config.waypoints;
+    const pts = this.activeWaypoints;
+    const limitIdx =
+      maxWaypointIndex !== undefined ? Math.min(pts.length - 1, maxWaypointIndex) : pts.length - 1;
+    let targetLen = 0;
+    for (let i = 0; i < limitIdx; i++) {
+      targetLen += this.segmentLens[i] ?? 0;
+    }
+
+    const speed = 2.45;
+    this.walkDistance = Math.min(targetLen, this.walkDistance + speed * dt);
+
     let rem = this.walkDistance;
-    let x = pts[pts.length - 1][0];
-    let z = pts[pts.length - 1][1];
-    let yaw = this.config.finalYaw;
+    let x = pts[limitIdx][0];
+    let z = pts[limitIdx][1];
+    let desiredYaw = this.activeFinalYaw;
 
     for (let i = 0; i < this.segmentLens.length; i++) {
       const seg = this.segmentLens[i];
@@ -430,31 +675,53 @@ export class SadraCharacterActor {
         const [x1, z1] = pts[i + 1];
         x = x0 + (x1 - x0) * frac;
         z = z0 + (z1 - z0) * frac;
-        yaw = Math.atan2(x1 - x0, z1 - z0);
+        if (Math.hypot(x1 - x0, z1 - z0) > 0.02) {
+          desiredYaw = Math.atan2(x1 - x0, z1 - z0);
+        }
         break;
       }
       rem -= seg;
     }
 
-    const arrived = this.walkDistance >= this.totalPathLen - 0.02;
-    this.container.position.set(x, this.floorY, z);
-    if (arrived) {
-      this.container.rotation.y = this.config.finalYaw;
-      this.animatePose(this.config.finalPose, dt, elapsed, false);
+    const arrivedAtTarget = this.walkDistance >= targetLen - 0.02;
+    const arrivedFinal = limitIdx === pts.length - 1 && arrivedAtTarget;
+
+    // Smooth vertical transition when easing into a chair!
+    const targetContainerY =
+      arrivedFinal && this.activeFinalPose === 'seated' && this.vrm
+        ? this.floorY + this.vrmSitOffsetY
+        : this.floorY;
+    this.container.position.x = x;
+    this.container.position.z = z;
+    this.container.position.y = expDamp(this.container.position.y, targetContainerY, 7.0, dt);
+
+    const targetYaw = arrivedFinal ? this.activeFinalYaw : desiredYaw;
+    this.currentYaw = dampAngle(this.currentYaw, targetYaw, 9.5, dt);
+    this.container.rotation.y = this.currentYaw;
+
+    if (arrivedFinal) {
+      this.animatePose(this.activeFinalPose, dt, elapsed, false);
+    } else if (arrivedAtTarget) {
+      // Waiting at light switch!
+      this.animatePose('flipping_switch', dt, elapsed, false);
     } else {
-      this.container.rotation.y = yaw;
       this.animatePose('walking', dt, elapsed, false);
     }
-    return arrived;
+    return arrivedAtTarget;
   }
 
   public snapToFinalStation(): void {
     this.walkDistance = this.totalPathLen;
-    const end = this.config.waypoints[this.config.waypoints.length - 1];
+    const end = this.activeWaypoints[this.activeWaypoints.length - 1];
+    const y =
+      this.activeFinalPose === 'seated' && this.vrm
+        ? this.floorY + this.vrmSitOffsetY
+        : this.floorY;
     if (end) {
-      this.container.position.set(end[0], this.floorY, end[1]);
+      this.container.position.set(end[0], y, end[1]);
     }
-    this.container.rotation.y = this.config.finalYaw;
+    this.currentYaw = this.activeFinalYaw;
+    this.container.rotation.y = this.currentYaw;
     this.container.visible = true;
   }
 
@@ -465,6 +732,13 @@ export class SadraCharacterActor {
     }
     this.container.visible = true;
 
+    // Smoothly keep yaw aligned with station and vertical seat height damped
+    const desiredY =
+      (pose === 'seated' || (pose === 'celebrating' && this.activeFinalPose === 'seated')) && this.vrm
+        ? this.floorY + this.vrmSitOffsetY
+        : this.floorY;
+    this.container.position.y = expDamp(this.container.position.y, desiredY, 7.5, dt);
+
     const ringMat = this.fallback.speakRing.material as THREE.MeshBasicMaterial;
     ringMat.opacity = isSpeaking ? 0.55 + Math.sin(elapsed * 7.0) * 0.25 : 0;
 
@@ -473,70 +747,80 @@ export class SadraCharacterActor {
       return;
     }
 
-    // Smooth Articulated Procedural Agent Animation
+    // Smooth damped Procedural Agent Fallback Animation
     const f = this.fallback;
-    const breath = Math.sin(elapsed * 2.4 + this.config.entryDelaySec * 3) * 0.015;
+    const phase = this.config.entryDelaySec * 3.1;
+    const breath = Math.sin(elapsed * 2.4 + phase) * 0.015;
+    let hipsY = 0.86 + breath;
+    let lLegX = 0;
+    let rLegX = 0;
+    let lArmX = -0.15;
+    let rArmX = -0.15;
+    let lArmZ = 0.1;
+    let rArmZ = -0.1;
+    let torsoX = 0.02 + breath;
+    let headY = Math.sin(elapsed * 0.9 + phase) * 0.14;
+    let headX = 0;
 
     if (pose === 'walking') {
-      const stride = Math.sin(elapsed * 9.5 + this.config.entryDelaySec * 4);
-      f.hips.position.y = 0.88 + Math.abs(stride) * 0.035;
-      f.leftLeg.rotation.x = stride * 0.55;
-      f.rightLeg.rotation.x = -stride * 0.55;
-      f.leftArm.rotation.x = -stride * 0.45;
-      f.rightArm.rotation.x = stride * 0.45;
-      f.leftArm.rotation.z = 0.08;
-      f.rightArm.rotation.z = -0.08;
-      f.torso.rotation.x = 0.06;
-      f.head.rotation.y = 0;
+      const stride = Math.sin(elapsed * 9.2 + phase);
+      hipsY = 0.86 + Math.abs(stride) * 0.032;
+      lLegX = stride * 0.52;
+      rLegX = -stride * 0.52;
+      lArmX = -stride * 0.42;
+      rArmX = stride * 0.42;
+      torsoX = 0.06;
+      headY = 0;
+    } else if (pose === 'flipping_switch') {
+      hipsY = 0.86 + breath;
+      rArmX = -1.25 + Math.sin(elapsed * 7.0) * 0.12;
+      rArmZ = -0.18;
+      lArmX = -0.2;
+      headY = -0.25;
     } else if (pose === 'seated') {
-      f.hips.position.y = 0.54;
-      f.leftLeg.rotation.x = -1.38;
-      f.rightLeg.rotation.x = -1.38;
-      f.torso.rotation.x = 0.06 + breath;
+      hipsY = 0.52;
+      lLegX = -1.38;
+      rLegX = -1.38;
+      torsoX = 0.06 + breath;
       if (isSpeaking) {
-        f.rightArm.rotation.x = -0.85 + Math.sin(elapsed * 6.5) * 0.22;
-        f.rightArm.rotation.z = -0.22;
-        f.leftArm.rotation.x = -0.55 + Math.cos(elapsed * 5.2) * 0.14;
-        f.leftArm.rotation.z = 0.18;
-        f.head.rotation.y = Math.sin(elapsed * 2.6) * 0.24;
-        f.head.rotation.x = Math.sin(elapsed * 4.2) * 0.07;
+        rArmX = -0.82 + Math.sin(elapsed * 6.0) * 0.2;
+        rArmZ = -0.22;
+        lArmX = -0.52 + Math.cos(elapsed * 4.8) * 0.14;
+        lArmZ = 0.18;
+        headY = Math.sin(elapsed * 2.4) * 0.24;
+        headX = Math.sin(elapsed * 4.0) * 0.07;
       } else {
-        f.leftArm.rotation.x = -0.42;
-        f.rightArm.rotation.x = -0.42;
-        f.leftArm.rotation.z = 0.1;
-        f.rightArm.rotation.z = -0.1;
-        f.head.rotation.y = Math.sin(elapsed * 0.8 + this.config.entryDelaySec) * 0.12;
-        f.head.rotation.x = 0;
+        lArmX = -0.4;
+        rArmX = -0.4;
       }
     } else if (pose === 'celebrating') {
-      f.hips.position.y = this.config.finalPose === 'seated' ? 0.58 : 0.9 + Math.abs(Math.sin(elapsed * 6.5)) * 0.06;
-      f.leftLeg.rotation.x = this.config.finalPose === 'seated' ? -1.3 : 0;
-      f.rightLeg.rotation.x = this.config.finalPose === 'seated' ? -1.3 : 0;
-      f.leftArm.rotation.x = -2.45 + Math.sin(elapsed * 8.0) * 0.22;
-      f.rightArm.rotation.x = -2.45 - Math.sin(elapsed * 8.0) * 0.22;
-      f.leftArm.rotation.z = 0.35;
-      f.rightArm.rotation.z = -0.35;
-      f.head.rotation.y = Math.sin(elapsed * 3.0) * 0.2;
-    } else {
-      // Standing Commander Briefing Pose
-      f.hips.position.y = 0.88 + breath;
-      f.leftLeg.rotation.x = 0;
-      f.rightLeg.rotation.x = 0;
-      f.torso.rotation.x = 0.02 + breath;
-      if (isSpeaking) {
-        f.rightArm.rotation.x = -1.05 + Math.sin(elapsed * 5.5) * 0.24;
-        f.rightArm.rotation.z = -0.32;
-        f.leftArm.rotation.x = -0.35 + Math.cos(elapsed * 4.2) * 0.14;
-        f.leftArm.rotation.z = 0.15;
-        f.head.rotation.y = Math.sin(elapsed * 2.0) * 0.28;
-      } else {
-        f.leftArm.rotation.x = -0.18;
-        f.rightArm.rotation.x = -0.18;
-        f.leftArm.rotation.z = 0.12;
-        f.rightArm.rotation.z = -0.12;
-        f.head.rotation.y = Math.sin(elapsed * 0.9) * 0.14;
-      }
+      hipsY = this.activeFinalPose === 'seated' ? 0.56 : 0.88 + Math.abs(Math.sin(elapsed * 6.5)) * 0.055;
+      lLegX = this.activeFinalPose === 'seated' ? -1.3 : 0;
+      rLegX = this.activeFinalPose === 'seated' ? -1.3 : 0;
+      lArmX = -2.4 + Math.sin(elapsed * 8.0 + phase) * 0.22;
+      rArmX = -2.4 - Math.sin(elapsed * 8.0 + phase) * 0.22;
+      lArmZ = 0.35;
+      rArmZ = -0.35;
+      headY = Math.sin(elapsed * 3.0 + phase) * 0.2;
+    } else if (isSpeaking) {
+      rArmX = -1.0 + Math.sin(elapsed * 5.2) * 0.22;
+      rArmZ = -0.3;
+      lArmX = -0.35 + Math.cos(elapsed * 4.0) * 0.14;
+      lArmZ = 0.15;
+      headY = Math.sin(elapsed * 2.0) * 0.26;
     }
+
+    const k = 10.5;
+    f.hips.position.y = expDamp(f.hips.position.y, hipsY, k, dt);
+    f.leftLeg.rotation.x = expDamp(f.leftLeg.rotation.x, lLegX, k, dt);
+    f.rightLeg.rotation.x = expDamp(f.rightLeg.rotation.x, rLegX, k, dt);
+    f.leftArm.rotation.x = expDamp(f.leftArm.rotation.x, lArmX, k, dt);
+    f.rightArm.rotation.x = expDamp(f.rightArm.rotation.x, rArmX, k, dt);
+    f.leftArm.rotation.z = expDamp(f.leftArm.rotation.z, lArmZ, k, dt);
+    f.rightArm.rotation.z = expDamp(f.rightArm.rotation.z, rArmZ, k, dt);
+    f.torso.rotation.x = expDamp(f.torso.rotation.x, torsoX, k, dt);
+    f.head.rotation.y = expDamp(f.head.rotation.y, headY, k, dt);
+    f.head.rotation.x = expDamp(f.head.rotation.x, headX, k, dt);
   }
 
   private animateVrmHumanoid(
@@ -547,6 +831,7 @@ export class SadraCharacterActor {
     isSpeaking: boolean
   ): void {
     const hum = vrm.humanoid;
+    const phase = this.config.entryDelaySec * 3.7;
     if (hum) {
       const hips = hum.getNormalizedBoneNode('hips');
       const spine = hum.getNormalizedBoneNode('spine');
@@ -560,74 +845,122 @@ export class SadraCharacterActor {
       const lLowerLeg = hum.getNormalizedBoneNode('leftLowerLeg');
       const rLowerLeg = hum.getNormalizedBoneNode('rightLowerLeg');
 
+      const standH = this.vrmStandingHipsY;
+      const sitH = this.vrmIsChibi ? standH * 0.78 : standH * 0.62;
+
+      let tHipsY = standH;
+      let tLLegX = 0;
+      let tRLegX = 0;
+      let tLShinX = 0;
+      let tRShinX = 0;
+      let tLArmZ = 1.12;
+      let tRArmZ = -1.12;
+      let tLArmX = -0.1;
+      let tRArmX = -0.1;
+      let tLForeY = 0.12;
+      let tRForeY = -0.12;
+      let tSpineX = 0.03 + Math.sin(elapsed * 2.2 + phase) * 0.018;
+      let tHeadY = Math.sin(elapsed * 0.9 + phase) * 0.12;
+      let tHeadX = Math.sin(elapsed * 1.4 + phase) * 0.03;
+
       if (pose === 'walking') {
-        const stride = Math.sin(elapsed * 9.0 + this.config.entryDelaySec * 4);
-        if (hips) hips.position.y = 0.92 + Math.abs(stride) * 0.03;
-        if (lUpperLeg) lUpperLeg.rotation.x = stride * 0.45;
-        if (rUpperLeg) rUpperLeg.rotation.x = -stride * 0.45;
-        if (lLowerLeg) lLowerLeg.rotation.x = Math.max(0, -stride * 0.45);
-        if (rLowerLeg) rLowerLeg.rotation.x = Math.max(0, stride * 0.45);
-        if (lUpperArm) {
-          lUpperArm.rotation.z = 1.15;
-          lUpperArm.rotation.x = -stride * 0.35;
-        }
-        if (rUpperArm) {
-          rUpperArm.rotation.z = -1.15;
-          rUpperArm.rotation.x = stride * 0.35;
-        }
+        const stride = Math.sin(elapsed * 8.6 + phase);
+        tHipsY = standH + Math.abs(stride) * (this.vrmIsChibi ? 0.025 : 0.035);
+        tLLegX = stride * 0.44;
+        tRLegX = -stride * 0.44;
+        tLShinX = Math.max(0, -stride * 0.42);
+        tRShinX = Math.max(0, stride * 0.42);
+        tLArmZ = 1.16;
+        tRArmZ = -1.16;
+        tLArmX = -stride * 0.36;
+        tRArmX = stride * 0.36;
+        tSpineX = 0.06;
+        tHeadY = Math.sin(elapsed * 2.0 + phase) * 0.06;
+      } else if (pose === 'flipping_switch') {
+        tHipsY = standH;
+        tRArmZ = -0.55;
+        tRArmX = -1.1 + Math.sin(elapsed * 8.0) * 0.12;
+        tRForeY = -0.25;
+        tLArmZ = 1.12;
+        tLArmX = -0.12;
+        tHeadY = -0.22;
       } else if (pose === 'seated') {
-        if (hips) hips.position.y = 0.56;
-        if (lUpperLeg) lUpperLeg.rotation.x = -1.35;
-        if (rUpperLeg) rUpperLeg.rotation.x = -1.35;
-        if (lLowerLeg) lLowerLeg.rotation.x = 1.35;
-        if (rLowerLeg) rLowerLeg.rotation.x = 1.35;
-        if (lUpperArm) {
-          lUpperArm.rotation.z = 1.05;
-          lUpperArm.rotation.x = isSpeaking ? -0.45 + Math.cos(elapsed * 5.0) * 0.14 : -0.3;
+        tHipsY = sitH;
+        tLLegX = -1.28;
+        tRLegX = -1.28;
+        tLShinX = 1.24;
+        tRShinX = 1.24;
+        tLArmZ = 0.98;
+        tRArmZ = -0.98;
+        tLForeY = 0.36;
+        tRForeY = -0.36;
+        if (isSpeaking) {
+          tLArmX = -0.42 + Math.cos(elapsed * 4.8 + phase) * 0.14;
+          tRArmX = -0.68 + Math.sin(elapsed * 5.8 + phase) * 0.22;
+          tSpineX = 0.08 + Math.sin(elapsed * 3.0) * 0.025;
+          tHeadY = Math.sin(elapsed * 2.4) * 0.22;
+          tHeadX = Math.sin(elapsed * 4.2) * 0.06;
+        } else {
+          tLArmX = -0.28;
+          tRArmX = -0.28;
         }
-        if (rUpperArm) {
-          rUpperArm.rotation.z = -1.05;
-          rUpperArm.rotation.x = isSpeaking ? -0.68 + Math.sin(elapsed * 6.2) * 0.2 : -0.3;
-        }
-        if (lLowerArm) lLowerArm.rotation.y = 0.35;
-        if (rLowerArm) rLowerArm.rotation.y = -0.35;
       } else if (pose === 'celebrating') {
-        if (hips) hips.position.y = this.config.finalPose === 'seated' ? 0.58 : 0.94;
-        if (lUpperArm) {
-          lUpperArm.rotation.z = -0.45 + Math.sin(elapsed * 7.5) * 0.18;
-          lUpperArm.rotation.x = -0.4;
-        }
-        if (rUpperArm) {
-          rUpperArm.rotation.z = 0.45 - Math.sin(elapsed * 7.5) * 0.18;
-          rUpperArm.rotation.x = -0.4;
-        }
+        const bounce = Math.abs(Math.sin(elapsed * 6.8 + phase));
+        tHipsY = (this.activeFinalPose === 'seated' ? sitH : standH) + bounce * 0.04;
+        tLLegX = this.activeFinalPose === 'seated' ? -1.22 : 0;
+        tRLegX = this.activeFinalPose === 'seated' ? -1.22 : 0;
+        tLShinX = this.activeFinalPose === 'seated' ? 1.18 : 0;
+        tRShinX = this.activeFinalPose === 'seated' ? 1.18 : 0;
+        tLArmZ = -0.45 + Math.sin(elapsed * 7.8 + phase) * 0.22;
+        tRArmZ = 0.45 - Math.sin(elapsed * 7.8 + phase) * 0.22;
+        tLArmX = -0.42;
+        tRArmX = -0.42;
+        tHeadY = Math.sin(elapsed * 3.2 + phase) * 0.18;
       } else {
-        if (hips) hips.position.y = 0.92;
-        if (lUpperLeg) lUpperLeg.rotation.x = 0;
-        if (rUpperLeg) rUpperLeg.rotation.x = 0;
-        if (lLowerLeg) lLowerLeg.rotation.x = 0;
-        if (rLowerLeg) rLowerLeg.rotation.x = 0;
-        if (lUpperArm) {
-          lUpperArm.rotation.z = 1.18;
-          lUpperArm.rotation.x = isSpeaking ? -0.35 : -0.1;
-        }
-        if (rUpperArm) {
-          rUpperArm.rotation.z = -1.18;
-          rUpperArm.rotation.x = isSpeaking ? -0.82 + Math.sin(elapsed * 5.5) * 0.2 : -0.1;
+        // Standing Commander briefing posture
+        tHipsY = standH + Math.sin(elapsed * 2.2) * 0.008;
+        if (isSpeaking) {
+          tLArmZ = 1.05;
+          tLArmX = -0.35 + Math.cos(elapsed * 4.2) * 0.14;
+          tRArmZ = -0.78;
+          tRArmX = -0.88 + Math.sin(elapsed * 5.2) * 0.22;
+          tHeadY = Math.sin(elapsed * 2.1) * 0.25;
+          tHeadX = Math.sin(elapsed * 3.5) * 0.05;
         }
       }
 
-      if (spine) spine.rotation.x = 0.03 + Math.sin(elapsed * 2.2) * 0.015;
+      // Smooth exponential damping on every single bone for buttery fluid animation!
+      const k = 9.5;
+      if (hips) hips.position.y = expDamp(hips.position.y, tHipsY, k, dt);
+      if (lUpperLeg) lUpperLeg.rotation.x = expDamp(lUpperLeg.rotation.x, tLLegX, k, dt);
+      if (rUpperLeg) rUpperLeg.rotation.x = expDamp(rUpperLeg.rotation.x, tRLegX, k, dt);
+      if (lLowerLeg) lLowerLeg.rotation.x = expDamp(lLowerLeg.rotation.x, tLShinX, k, dt);
+      if (rLowerLeg) rLowerLeg.rotation.x = expDamp(rLowerLeg.rotation.x, tRShinX, k, dt);
+      if (lUpperArm) {
+        lUpperArm.rotation.z = expDamp(lUpperArm.rotation.z, tLArmZ, k, dt);
+        lUpperArm.rotation.x = expDamp(lUpperArm.rotation.x, tLArmX, k, dt);
+      }
+      if (rUpperArm) {
+        rUpperArm.rotation.z = expDamp(rUpperArm.rotation.z, tRArmZ, k, dt);
+        rUpperArm.rotation.x = expDamp(rUpperArm.rotation.x, tRArmX, k, dt);
+      }
+      if (lLowerArm) lLowerArm.rotation.y = expDamp(lLowerArm.rotation.y, tLForeY, k, dt);
+      if (rLowerArm) rLowerArm.rotation.y = expDamp(rLowerArm.rotation.y, tRForeY, k, dt);
+      if (spine) spine.rotation.x = expDamp(spine.rotation.x, tSpineX, k, dt);
       if (head) {
-        head.rotation.y = isSpeaking ? Math.sin(elapsed * 2.6) * 0.24 : Math.sin(elapsed * 0.8) * 0.1;
+        head.rotation.y = expDamp(head.rotation.y, tHeadY, k, dt);
+        head.rotation.x = expDamp(head.rotation.x, tHeadX, k, dt);
       }
     }
 
-    // Subtle lip-sync mouth movement on real VRM expressions when speaking!
+    // Expressive VRM face animation: natural blinking, smooth lip-sync, and joyful celebration!
     if (vrm.expressionManager) {
-      const mouth = isSpeaking ? Math.max(0, Math.sin(elapsed * 14.0) * 0.55 + 0.25) : 0;
+      const mouth = isSpeaking ? Math.max(0, Math.sin(elapsed * 13.5 + phase) * 0.5 + 0.22) : 0;
+      const blinkCycle = (elapsed + phase * 1.3) % 4.1;
+      const blink = blinkCycle > 3.92 ? Math.sin(((blinkCycle - 3.92) / 0.18) * Math.PI) : 0;
       vrm.expressionManager.setValue('aa', mouth);
-      vrm.expressionManager.setValue('happy', pose === 'celebrating' ? 0.9 : 0);
+      vrm.expressionManager.setValue('blink', blink);
+      vrm.expressionManager.setValue('happy', pose === 'celebrating' ? 0.92 : isSpeaking ? 0.2 : 0.05);
     }
 
     vrm.update(dt);
@@ -638,7 +971,9 @@ export interface SadraActorSquad {
   group: THREE.Group;
   actors: SadraCharacterActor[];
   getVrmLoadedCount: () => number;
-  tryLoadUserVrms: () => void;
+  isVrmLoadComplete: () => boolean;
+  ensureVrmsLoaded: () => Promise<number>;
+  applySeatLayout: (seat: SeatPoint) => SadraSeatBriefingLayout;
 }
 
 export function createSadraActorSquad(parentGroup: THREE.Group): SadraActorSquad {
@@ -652,47 +987,68 @@ export function createSadraActorSquad(parentGroup: THREE.Group): SadraActorSquad
     return actor;
   });
 
-  let loadTriggered = false;
+  let loadPromise: Promise<number> | null = null;
+  let loadCompleted = false;
 
-  const tryLoadUserVrms = () => {
-    if (loadTriggered) return;
-    loadTriggered = true;
+  const ensureVrmsLoaded = (): Promise<number> => {
+    if (loadPromise) return loadPromise;
 
     const loader = new GLTFLoader();
     loader.register((parser) => new VRMLoaderPlugin(parser));
 
-    actors.forEach((actor) => {
-      // Relative path `./vrm/<name>.vrm` works seamlessly on BOTH localhost and GitHub Pages subpaths!
-      const url = `./vrm/${actor.config.fileName}`;
-      fetch(url, { method: 'HEAD' })
-        .then((res) => {
-          const contentType = res.headers.get('content-type') || '';
-          // Ensure Vite dev server doesn't return SPA index.html for missing files
-          if (!res.ok || contentType.includes('text/html')) return;
-          loader.load(
-            url,
-            (gltf) => {
-              const vrm = gltf.userData.vrm as VRM | undefined;
-              if (vrm) {
-                actor.attachVrm(vrm);
+    const tasks = actors.map(
+      (actor) =>
+        new Promise<void>((resolve) => {
+          // Relative path `./vrm/<name>.vrm` works seamlessly on BOTH localhost and GitHub Pages!
+          const url = `./vrm/${actor.config.fileName}`;
+          fetch(url, { method: 'HEAD' })
+            .then((res) => {
+              const contentType = res.headers.get('content-type') || '';
+              if (!res.ok || contentType.includes('text/html')) {
+                resolve();
+                return;
               }
-            },
-            undefined,
-            () => {
-              // Keep stylized 3D agent rig silently on any malformed VRM
-            }
-          );
+              loader.load(
+                url,
+                (gltf) => {
+                  const vrm = gltf.userData.vrm as VRM | undefined;
+                  if (vrm) {
+                    actor.attachVrm(vrm);
+                  }
+                  resolve();
+                },
+                undefined,
+                () => resolve()
+              );
+            })
+            .catch(() => resolve());
         })
-        .catch(() => {
-          // Keep stylized 3D agent rig silently if file does not exist yet
-        });
+    );
+
+    loadPromise = Promise.all(tasks).then(() => {
+      loadCompleted = true;
+      return actors.filter((a) => a.vrmLoaded).length;
     });
+    return loadPromise;
+  };
+
+  const applySeatLayout = (seat: SeatPoint): SadraSeatBriefingLayout => {
+    const layout = computeBriefingLayoutForSeat(seat);
+    actors.forEach((actor) => {
+      const station = layout.stationsById[actor.config.id];
+      if (station) {
+        actor.setDynamicStation(station);
+      }
+    });
+    return layout;
   };
 
   return {
     group,
     actors,
     getVrmLoadedCount: () => actors.filter((a) => a.vrmLoaded).length,
-    tryLoadUserVrms,
+    isVrmLoadComplete: () => loadCompleted,
+    ensureVrmsLoaded,
+    applySeatLayout,
   };
 }

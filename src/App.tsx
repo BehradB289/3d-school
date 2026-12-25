@@ -54,6 +54,7 @@ const INITIAL_SADRA_MISSION: SadraMissionSnapshot = {
   currentBeat: null,
   launchProgress: 0,
   vrmLoadedCount: 0,
+  vrmReady: false,
 };
 
 export default function App() {
@@ -140,14 +141,14 @@ export default function App() {
           if (res.newlyUnlockedSadra) {
             showToast(
               'unlock',
-              '🎉 تبریک! ۱۰۰ امتیاز کامل شد — سالن عملیات صدرا باز شد!',
-              'اکنون می‌توانید وارد سالن جلسات صدرا شوید و عملیات دفاع از نمایشگاه را آغاز کنید.'
+              '✨ تبریک! ۱۰۰ امتیاز کامل شد — پایان مخفی (ایستر اگ) فعال شد!',
+              'اکنون راز پنهان نمایشگاه در مدرسه برای شما آماده کشف است...'
             );
           } else if (res.newlyUnlockedAvicenna) {
             showToast(
               'unlock',
               '🎉 ۵۰ امتیاز کامل شد — سالن اجتماعات ابن‌سینا باز شد!',
-              'با رسیدن به ۱۰۰ امتیاز، سالن محرمانه صدرا نیز باز خواهد شد.'
+              'اکنون می‌توانید وارد سالن ابن‌سینا شوید، یا با جمع‌آوری ۱۰۰ امتیاز پایان مخفی را کشف کنید.'
             );
           } else {
             showToast(
@@ -171,10 +172,18 @@ export default function App() {
     });
     controller.setProgressState(progressRef.current);
     controllerRef.current = controller;
+    if (import.meta.env.DEV) {
+      (window as unknown as Record<string, unknown>).__schoolTest = {
+        jumpToView: (id: ViewpointId) => controller.jumpToView(id),
+      };
+    }
 
     return () => {
       if (toastTimerRef.current !== null) {
         window.clearTimeout(toastTimerRef.current);
+      }
+      if (import.meta.env.DEV) {
+        delete (window as unknown as Record<string, unknown>).__schoolTest;
       }
       controller.dispose();
       controllerRef.current = null;
@@ -222,8 +231,8 @@ export default function App() {
       showToast(
         enabled ? 'points' : 'unlock',
         enabled
-          ? 'سیستم امتیازی سالن‌ها فعال شد (۵۰ ابن‌سینا / ۱۰۰ صدرا)'
-          : 'ورود به تمام سالن‌ها بدون نیاز به امتیاز آزاد شد!'
+          ? 'سیستم امتیازی فعال شد (۵۰ امتیاز برای ورود به سالن ابن‌سینا)'
+          : 'ورود به تمام بخش‌های نمایشگاه بدون نیاز به امتیاز آزاد شد!'
       );
     },
     [showToast]
@@ -372,6 +381,8 @@ export default function App() {
       <PortalTransitionOverlay
         seatedSeat={seatedSeat}
         portalPhase={portalPhase}
+        sadraMissionActive={sadraMission.phase !== 'idle'}
+        currentPoints={progress.points}
         onStandUp={handleStandUp}
       />
 

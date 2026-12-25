@@ -241,3 +241,39 @@ export function createGoalNetGeometry(
   geo.computeBoundingSphere();
   return geo;
 }
+
+/**
+ * Builds a single invisible, raycastable InstancedMesh of seat hitboxes for any zone's
+ * chairs or benches (`colorWrite: false` + `depthWrite: false` = zero pixel cost!).
+ */
+export function buildSeatHitboxMesh(
+  seats: Array<{ x: number; y: number; z: number; yaw: number }>,
+  name = 'seat_hitboxes'
+): THREE.InstancedMesh {
+  const geo = new THREE.BoxGeometry(0.68, 0.92, 0.68);
+  const mat = new THREE.MeshBasicMaterial({
+    transparent: true,
+    opacity: 0,
+    depthWrite: false,
+    colorWrite: false,
+  });
+  const count = Math.max(1, seats.length);
+  const inst = new THREE.InstancedMesh(geo, mat, count);
+  inst.name = name;
+  inst.count = seats.length;
+  const dummy = new THREE.Object3D();
+  for (let i = 0; i < seats.length; i++) {
+    const s = seats[i];
+    dummy.position.set(s.x, s.y + 0.48, s.z);
+    dummy.rotation.set(0, s.yaw, 0);
+    dummy.scale.set(1, 1, 1);
+    dummy.updateMatrix();
+    inst.setMatrixAt(i, dummy.matrix);
+  }
+  inst.instanceMatrix.needsUpdate = true;
+  geo.computeBoundingBox();
+  geo.computeBoundingSphere();
+  inst.computeBoundingBox();
+  inst.computeBoundingSphere();
+  return inst;
+}

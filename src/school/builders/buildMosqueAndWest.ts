@@ -1,11 +1,22 @@
 import * as THREE from 'three';
-import { createFramedBarredWindow, createStairRailing } from '../geometryHelpers';
+import { buildSeatHitboxMesh, createFramedBarredWindow, createStairRailing } from '../geometryHelpers';
 import type { SchoolMaterials } from '../materials';
 import type { SchoolTextures } from '../textures';
+import type { SeatPoint } from '../types';
 
-export function buildMosqueAndWest(scene: THREE.Scene, T: SchoolTextures, M: SchoolMaterials): void {
+export interface MosqueAndWestResult {
+  seats: SeatPoint[];
+  seatHitboxMesh: THREE.InstancedMesh | null;
+}
+
+export function buildMosqueAndWest(
+  scene: THREE.Scene,
+  T: SchoolTextures,
+  M: SchoolMaterials
+): MosqueAndWestResult {
   const group = new THREE.Group();
   group.name = 'mosque_west_and_south';
+  const seats: SeatPoint[] = [];
 
   // =========================================================================
   // A. SHARED MOSQUE (نمازخانه) FACING BOYS' YARD (EAST) & GIRLS' YARD (SPACIOUS 8.8m NORTH + WEST)
@@ -403,6 +414,23 @@ export function buildMosqueAndWest(scene: THREE.Scene, T: SchoolTextures, M: Sch
       leg.position.set(-39.62, 0.21, bz + dz);
       mosqueGroup.add(leg);
     });
+    [-0.36, 0.36].forEach((dz, idx) => {
+      seats.push({
+        id: seats.length,
+        row: 0,
+        col: idx,
+        side: 'south',
+        x: -39.62,
+        y: 0,
+        z: bz + dz,
+        aisleX: -40.55,
+        aisleZ: bz + dz,
+        yaw: Math.PI / 2,
+        label: 'نیمکت کنار نمازخانه',
+        sitEyeHeight: 1.02,
+        triggersPortal: false,
+      });
+    });
   });
 
   group.add(mosqueGroup);
@@ -694,5 +722,11 @@ export function buildMosqueAndWest(scene: THREE.Scene, T: SchoolTextures, M: Sch
   mountainRing.position.y = 0;
   group.add(mountainRing);
 
+  const seatHitboxMesh = buildSeatHitboxMesh(seats, 'mosque_bench_seat_hitboxes');
+  if (seatHitboxMesh) {
+    group.add(seatHitboxMesh);
+  }
+
   scene.add(group);
+  return { seats, seatHitboxMesh };
 }

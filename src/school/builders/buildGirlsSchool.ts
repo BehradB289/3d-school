@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import {
+  buildSeatHitboxMesh,
   createACUnit,
   createContactShadow,
   createFramedBarredWindow,
@@ -9,11 +10,14 @@ import {
 } from '../geometryHelpers';
 import type { SchoolMaterials } from '../materials';
 import type { SchoolTextures } from '../textures';
+import type { SeatPoint } from '../types';
 import type { AnimatedFlagRef } from './buildMainBuildings';
 
 export interface GirlsSchoolResult {
   walkableGround: THREE.Mesh;
   animatedFlags: AnimatedFlagRef[];
+  seats: SeatPoint[];
+  seatHitboxMesh: THREE.InstancedMesh | null;
 }
 
 /**
@@ -31,6 +35,7 @@ export function buildGirlsSchool(
   const group = new THREE.Group();
   group.name = 'girls_elementary_school';
   const animatedFlags: AnimatedFlagRef[] = [];
+  const seats: SeatPoint[] = [];
 
   // Shared Girls' School Signature Accent Materials (Lilac-Purple, Burgundy-Rose, Terracotta)
   const lilacMat = new THREE.MeshStandardMaterial({
@@ -504,6 +509,24 @@ export function buildGirlsSchool(
       bg.add(leg);
     });
     group.add(bg);
+
+    [-0.42, 0.42].forEach((dx, idx) => {
+      seats.push({
+        id: seats.length,
+        row: 0,
+        col: idx,
+        side: 'north',
+        x: bx + dx,
+        y: 0,
+        z: -25.55,
+        aisleX: bx + dx,
+        aisleZ: -24.55,
+        yaw: Math.PI,
+        label: 'نیمکت شمالی مدرسه دخترانه',
+        sitEyeHeight: 1.02,
+        triggersPortal: false,
+      });
+    });
   });
 
   // North Basketball Hoop on Orange Padded Pole (X = -48.6, Z = -19.2, 3.8m cleanly forward of West stairs — Photo 966!)
@@ -743,6 +766,23 @@ export function buildGirlsSchool(
       leg.position.set(-28.18, 0.21, bz + dz);
       eastCanopyG.add(leg);
     });
+    [-0.62, 0, 0.62].forEach((dz, idx) => {
+      seats.push({
+        id: seats.length,
+        row: 1,
+        col: idx,
+        side: 'north',
+        x: -28.18,
+        y: 0,
+        z: bz + dz,
+        aisleX: -29.45,
+        aisleZ: bz + dz,
+        yaw: Math.PI / 2,
+        label: 'نیمکت سایبان شرقی مدرسه دخترانه',
+        sitEyeHeight: 1.02,
+        triggersPortal: false,
+      });
+    });
   }
   group.add(eastCanopyG);
 
@@ -830,6 +870,23 @@ export function buildGirlsSchool(
       const leg = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.42, 0.06), M.redPipe);
       leg.position.set(-63.45, 0.21, bz + dz);
       group.add(leg);
+    });
+    [-0.82, 0, 0.82].forEach((dz, idx) => {
+      seats.push({
+        id: seats.length,
+        row: 2,
+        col: idx,
+        side: 'south',
+        x: -63.45,
+        y: 0,
+        z: bz + dz,
+        aisleX: -61.93,
+        aisleZ: bz + dz,
+        yaw: -Math.PI / 2,
+        label: 'نیمکت ایوان غربی مدرسه دخترانه',
+        sitEyeHeight: 1.02,
+        triggersPortal: false,
+      });
     });
   }
 
@@ -1246,6 +1303,11 @@ export function buildGirlsSchool(
   leafInst.computeBoundingSphere();
   group.add(leafInst);
 
+  const seatHitboxMesh = buildSeatHitboxMesh(seats, 'girls_bench_seat_hitboxes');
+  if (seatHitboxMesh) {
+    group.add(seatHitboxMesh);
+  }
+
   scene.add(group);
-  return { walkableGround, animatedFlags };
+  return { walkableGround, animatedFlags, seats, seatHitboxMesh };
 }

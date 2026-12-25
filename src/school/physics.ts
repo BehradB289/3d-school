@@ -9,11 +9,32 @@ import {
 import type { AABBCollider, ActiveZone, MoveResult, StructuralBox } from './types';
 
 /**
- * Strictly classifies whether world coordinate (x, z) is inside the Main Lobby, inside Avicenna Hall,
- * or outdoors (Boys' Yard, NW back corridor, connecting passage, or Girls' School Yard).
- * Prevents outdoor corridors at Z < -20.55 from ever falsely triggering indoor culling!
+ * Strictly classifies whether world coordinate (x, z, y) is inside Sadra Conference Hall,
+ * Basement Central Wing, Avicenna Hall, Main Lobby, or outdoors.
+ * Prevents outdoor corridors at Z < -20.55 from ever falsely triggering indoor culling,
+ * and cleanly separates underground Y=-1.40 spaces from ground-floor/lobby spaces directly overhead!
  */
-export function getActiveZone(x: number, z: number): ActiveZone {
+export function getActiveZone(x: number, z: number, y = 0): ActiveZone {
+  // 0. Underground Level (Y <= -0.35): Sadra Conference Hall & Basement Central Wing (including BOTH Left & Right Corridors!)
+  if (y <= -0.35) {
+    if (x >= -30.7 && x <= -14.5 && z >= -44.05 && z <= -36.85) {
+      return 'sadra';
+    }
+    const inBasementHall = x >= -10.5 && x <= 2.85 && z >= -42.55 && z <= -21.8;
+    const inLeftCorridor = x > 2.85 && x <= 10.35 && z >= -36.9 && z <= -34.0;
+    const inRightSadraCorridor = x >= -25.35 && x < -10.5 && z >= -36.9 && z <= -34.0;
+    if (inBasementHall || inLeftCorridor || inRightSadraCorridor) {
+      return 'basement';
+    }
+    // Exterior descending stairs (X: -13.55..-10.50, Z: -26.55..-24.55) remain 'outside' until crossing the glass doors!
+    return 'outside';
+  }
+
+  // 0b. Central Descending Basement Flight (directly under Lobby grand stairs, Y: 0.0 -> -1.4)
+  if (x >= -3.22 && x <= 0.22 && z >= -40.45 && z <= -36.75 && y <= 0.25) {
+    return 'basement';
+  }
+
   // 1. Inside Expanded Avicenna Hall (X: 2.95..30.2, Z: -40.7..-30.7)
   if (x >= 2.95 && x <= 30.2 && z >= -40.75 && z <= -30.65) {
     return 'avicenna';
@@ -25,28 +46,69 @@ export function getActiveZone(x: number, z: number): ActiveZone {
   if (inMainLobby || inWestInteriorCorr || inEastInteriorCorr) {
     return 'lobby';
   }
-  // 3. Everywhere else (Boys' Courtyard, NW Back Corridor, Copy-Shop Passage, Girls' School Yard)
+  // 3. Everywhere else (Boys' Courtyard, NW Back Corridor, Connecting Passage, Girls' School Yard)
   return 'outside';
 }
 
 /**
- * Returns the walkable floor/stair height at world coordinate (x, z).
+ * Returns the walkable floor/stair height at world coordinate (x, z) for the player's current elevation.
+ * When `currentY` is omitted, queries surface/lobby zones (preserving outdoor storyline & spawn queries).
  */
-export function getGroundHeight(x: number, z: number): number {
-  let best = 0;
+export function getGroundHeight(x: number, z: number, currentY?: number): number {
+  if (currentY === undefined) {
+    let best = 0;
+    for (let i = 0; i < WALKABLE_ZONES.length; i++) {
+      const zone = WALKABLE_ZONES[i];
+      if (zone.level === 'basement') continue;
+      if (x >= zone.minX && x <= zone.maxX && z >= zone.minZ && z <= zone.maxZ) {
+        const h = zone.heightAt(x, z);
+        if (h > best) best = h;
+      }
+    }
+    return best;
+  }
+
+  if (currentY < -0.35) {
+    // Underground level: match only basement & stair transition zones, picking closest elevation
+    let found = false;
+    let bestH = -1.4;
+    let bestDist = Infinity;
+    for (let i = 0; i < WALKABLE_ZONES.length; i++) {
+      const zone = WALKABLE_ZONES[i];
+      if (zone.level !== 'basement' && zone.level !== 'transition') continue;
+      if (x >= zone.minX && x <= zone.maxX && z >= zone.minZ && z <= zone.maxZ) {
+        const h = zone.heightAt(x, z);
+        const dist = Math.abs(h - currentY);
+        if (!found || dist < bestDist) {
+          found = true;
+          bestH = h;
+          bestDist = dist;
+        }
+      }
+    }
+    return found ? bestH : currentY;
+  }
+
+  // Surface / Lobby / Avicenna / Transition Stairs: ignore pure underground basement floors
+  let found = false;
+  let best = -Infinity;
   for (let i = 0; i < WALKABLE_ZONES.length; i++) {
     const zone = WALKABLE_ZONES[i];
+    if (zone.level === 'basement') continue;
     if (x >= zone.minX && x <= zone.maxX && z >= zone.minZ && z <= zone.maxZ) {
       const h = zone.heightAt(x, z);
-      if (h > best) best = h;
+      if (!found || h > best) {
+        found = true;
+        best = h;
+      }
     }
   }
-  return best;
+  return found ? best : 0;
 }
 
 /**
  * Resolves AABB collisions and prevents stepping up sheer vertical drops (> MAX_STEP_UP),
- * while allowing smooth stair climbing from open approaches.
+ * while allowing smooth multi-level stair climbing & descent from open approaches.
  */
 export function resolvePlayerPosition(
   prevX: number,
@@ -60,11 +122,11 @@ export function resolvePlayerPosition(
   let z = Math.max(CAMPUS_BOUNDS.minZ, Math.min(CAMPUS_BOUNDS.maxZ, nextZ));
 
   // Enforce step-up limit so player cannot teleport up the sheer front/side face of a 1.4m stage
-  const candidateHeight = getGroundHeight(x, z);
+  const candidateHeight = getGroundHeight(x, z, currentGroundY);
   if (candidateHeight - currentGroundY > MAX_STEP_UP) {
     // Allow sliding along whichever axis does not violate step-up
-    const tryXHeight = getGroundHeight(x, prevZ);
-    const tryZHeight = getGroundHeight(prevX, z);
+    const tryXHeight = getGroundHeight(x, prevZ, currentGroundY);
+    const tryZHeight = getGroundHeight(prevX, z, currentGroundY);
     if (tryXHeight - currentGroundY <= MAX_STEP_UP) {
       z = prevZ;
     } else if (tryZHeight - currentGroundY <= MAX_STEP_UP) {
@@ -75,12 +137,13 @@ export function resolvePlayerPosition(
     }
   }
 
-  // Two-pass AABB push-out for crisp corner sliding
+  // Two-pass level-aware AABB push-out for crisp corner sliding
   const r = PLAYER_RADIUS;
   for (let pass = 0; pass < 2; pass++) {
     for (let i = 0; i < colliders.length; i++) {
       const b = colliders[i];
       if (b.maxY !== undefined && currentGroundY >= b.maxY) continue;
+      if (b.minY !== undefined && currentGroundY < b.minY) continue;
       if (x + r > b.minX && x - r < b.maxX && z + r > b.minZ && z - r < b.maxZ) {
         const penL = x + r - b.minX;
         const penR = b.maxX - (x - r);
@@ -101,7 +164,7 @@ export function resolvePlayerPosition(
   return {
     x,
     z,
-    groundY: getGroundHeight(x, z),
+    groundY: getGroundHeight(x, z, currentGroundY),
   };
 }
 
@@ -145,13 +208,14 @@ export function auditStructuralOverlaps(
 }
 
 /**
- * Checks whether a 2D point (x, z) is clear of all colliders by at least `margin`.
+ * Checks whether a 2D point (x, z) at elevation `currentY` is clear of all colliders by at least `margin`.
  */
 export function isPointClear(
   x: number,
   z: number,
   margin = PLAYER_RADIUS,
-  colliders: readonly AABBCollider[] = CAMPUS_COLLIDERS
+  colliders: readonly AABBCollider[] = CAMPUS_COLLIDERS,
+  currentY = 0
 ): boolean {
   if (
     x < CAMPUS_BOUNDS.minX ||
@@ -163,6 +227,8 @@ export function isPointClear(
   }
   for (let i = 0; i < colliders.length; i++) {
     const b = colliders[i];
+    if (b.maxY !== undefined && currentY >= b.maxY) continue;
+    if (b.minY !== undefined && currentY < b.minY) continue;
     if (x + margin > b.minX && x - margin < b.maxX && z + margin > b.minZ && z - margin < b.maxZ) {
       return false;
     }
@@ -239,4 +305,240 @@ export function computeBidirectionalDoorStep(
   const nextAngle = expDamp(currentAngle, target, 6.8, dt);
   return { angle: nextAngle, lockedDir: dir };
 }
+
+export interface PortalVisibilityInput {
+  mode: 'walk' | 'aerial';
+  x: number;
+  z: number;
+  y: number;
+  mainDoorAngle: number;
+  avDoorAngle: number;
+  passDoorAngle: number;
+  basementSlideProgress: number;
+  sadraDoorAngle: number;
+}
+
+export interface PortalVisibilityResult {
+  zone: ActiveZone;
+  showBoysExterior: boolean;
+  showGirlsExterior: boolean;
+  showSharedCampus: boolean;
+  showMainBuildings: boolean;
+  showInteriorShells: boolean;
+  showSky: boolean;
+  showLobby: boolean;
+  showAvicenna: boolean;
+  showBasement: boolean;
+  showBasementExtStairs: boolean;
+  showSadra: boolean;
+  // Dedicated portal door assemblies (NEVER disappear from any adjacent room regardless of distance!)
+  showMainEntrancePortal: boolean;
+  showEntranceInteriorOccluder: boolean;
+  showEntranceExteriorOccluder: boolean;
+  showAvicennaDoorPortal: boolean;
+  showPassageOccluder: boolean;
+  showBasementSlidingPortal: boolean;
+  showBasementInteriorOccluder: boolean;
+  showBasementExteriorOccluder: boolean;
+  showSadraDoorPortal: boolean;
+}
+
+/**
+ * Game-engine portal occlusion solver:
+ * - Every doorway assembly lives in its own lightweight portal group and stays visible from BOTH adjacent zones
+ *   regardless of camera distance (doors NEVER vanish or turn black!).
+ * - Rooms behind a closed doorway are culled when far away; glass portals swap in a softly lit frosted occluder
+ *   ONLY while the door is closed AND the opposite room is culled (never while open!).
+ */
+export function evaluatePortalVisibility(input: PortalVisibilityInput): PortalVisibilityResult {
+  const {
+    mode,
+    x,
+    z,
+    y,
+    mainDoorAngle,
+    avDoorAngle,
+    passDoorAngle,
+    basementSlideProgress,
+    sadraDoorAngle,
+  } = input;
+
+  const mainDoorOpen = Math.abs(mainDoorAngle) > 0.025;
+  const avDoorOpen = Math.abs(avDoorAngle) > 0.025;
+  const passDoorOpen = Math.abs(passDoorAngle) > 0.025;
+  const basementDoorOpen = basementSlideProgress > 0.025;
+  const sadraDoorOpen = Math.abs(sadraDoorAngle) > 0.025;
+
+  if (mode === 'aerial') {
+    return {
+      zone: 'outside',
+      showBoysExterior: true,
+      showGirlsExterior: true,
+      showSharedCampus: true,
+      showMainBuildings: true,
+      showInteriorShells: true,
+      showSky: true,
+      showLobby: false,
+      showAvicenna: false,
+      showBasement: false,
+      showBasementExtStairs: true,
+      showSadra: false,
+      showMainEntrancePortal: true,
+      showEntranceInteriorOccluder: true,
+      showEntranceExteriorOccluder: false,
+      showAvicennaDoorPortal: false,
+      showPassageOccluder: false,
+      showBasementSlidingPortal: true,
+      showBasementInteriorOccluder: true,
+      showBasementExteriorOccluder: false,
+      showSadraDoorPortal: false,
+    };
+  }
+
+  const zone = getActiveZone(x, z, y);
+
+  if (zone === 'sadra') {
+    const showBasement = (x > -19.5 && z > -39.8) || sadraDoorOpen;
+    return {
+      zone,
+      showBoysExterior: false,
+      showGirlsExterior: false,
+      showSharedCampus: false,
+      showMainBuildings: false,
+      showInteriorShells: false,
+      showSky: false,
+      showLobby: false,
+      showAvicenna: false,
+      showBasement,
+      showBasementExtStairs: false,
+      showSadra: true,
+      showMainEntrancePortal: false,
+      showEntranceInteriorOccluder: false,
+      showEntranceExteriorOccluder: false,
+      showAvicennaDoorPortal: false,
+      showPassageOccluder: false,
+      showBasementSlidingPortal: showBasement,
+      showBasementInteriorOccluder: false,
+      showBasementExteriorOccluder: showBasement,
+      showSadraDoorPortal: true, // Always visible inside Sadra Hall!
+    };
+  }
+
+  if (zone === 'basement') {
+    const showSadra = (x < -11.5 && z < -33.2) || sadraDoorOpen;
+    const showLobby = (z < -34.2 && y > -1.38) || (x > -6.5 && x < 3.5 && z < -34.8);
+    const showBasementExtStairs = true; // Lightweight (~20 meshes) so glass door NEVER looks into void!
+    return {
+      zone,
+      showBoysExterior: false,
+      showGirlsExterior: false,
+      showSharedCampus: false,
+      showMainBuildings: false,
+      showInteriorShells: false,
+      showSky: false,
+      showLobby,
+      showAvicenna: false,
+      showBasement: true,
+      showBasementExtStairs,
+      showSadra,
+      showMainEntrancePortal: showLobby,
+      showEntranceInteriorOccluder: false,
+      showEntranceExteriorOccluder: showLobby,
+      showAvicennaDoorPortal: showLobby,
+      showPassageOccluder: false,
+      showBasementSlidingPortal: true, // Always visible inside Basement!
+      showBasementInteriorOccluder: false,
+      showBasementExteriorOccluder: !basementDoorOpen && x > -5.5,
+      showSadraDoorPortal: true, // Always visible inside Basement!
+    };
+  }
+
+  if (zone === 'avicenna') {
+    const showLobby = x < 7.2 || avDoorOpen;
+    return {
+      zone,
+      showBoysExterior: false,
+      showGirlsExterior: false,
+      showSharedCampus: false,
+      showMainBuildings: false,
+      showInteriorShells: false,
+      showSky: false,
+      showLobby,
+      showAvicenna: true,
+      showBasement: false,
+      showBasementExtStairs: false,
+      showSadra: false,
+      showMainEntrancePortal: showLobby,
+      showEntranceInteriorOccluder: false,
+      showEntranceExteriorOccluder: showLobby,
+      showAvicennaDoorPortal: true, // Always visible inside Avicenna Hall!
+      showPassageOccluder: false,
+      showBasementSlidingPortal: false,
+      showBasementInteriorOccluder: false,
+      showBasementExteriorOccluder: false,
+      showSadraDoorPortal: false,
+    };
+  }
+
+  if (zone === 'lobby') {
+    const showMainBuildings = z > -27.2 || mainDoorOpen;
+    const showAvicenna = (x > -2.2 && z < -30.5) || avDoorOpen;
+    const showBasement = true; // Open dual lobby descending stairs -> checkered mid-landing visible from Lobby!
+    return {
+      zone,
+      showBoysExterior: false,
+      showGirlsExterior: false,
+      showSharedCampus: false,
+      showMainBuildings,
+      showInteriorShells: false,
+      showSky: showMainBuildings,
+      showLobby: true,
+      showAvicenna,
+      showBasement,
+      showBasementExtStairs: false,
+      showSadra: false,
+      showMainEntrancePortal: true, // Always visible inside Lobby!
+      showEntranceInteriorOccluder: false,
+      showEntranceExteriorOccluder: !showMainBuildings && !mainDoorOpen,
+      showAvicennaDoorPortal: true, // Always visible inside Lobby!
+      showPassageOccluder: false,
+      showBasementSlidingPortal: false,
+      showBasementInteriorOccluder: false,
+      showBasementExteriorOccluder: false,
+      showSadraDoorPortal: false,
+    };
+  }
+
+  // Outdoors ('outside')
+  const showBoysExterior = shouldRenderBoysCampus(mode, zone, x, z) || passDoorOpen;
+  const showGirlsExterior = shouldRenderGirlsCampus(mode, zone, x, z) || passDoorOpen;
+  const showLobby = (showBoysExterior && z < -10.0 && x > -9.5 && x < 6.5) || mainDoorOpen;
+  const showBasement =
+    (showBoysExterior && x > -17.5 && x < -8.0 && z > -28.5 && z < -21.5) || basementDoorOpen;
+
+  return {
+    zone: 'outside',
+    showBoysExterior,
+    showGirlsExterior,
+    showSharedCampus: true,
+    showMainBuildings: showBoysExterior,
+    showInteriorShells: showBoysExterior,
+    showSky: true,
+    showLobby,
+    showAvicenna: false,
+    showBasement,
+    showBasementExtStairs: showBoysExterior,
+    showSadra: false,
+    showMainEntrancePortal: showBoysExterior, // Always visible from anywhere in Boys' Yard!
+    showEntranceInteriorOccluder: showBoysExterior && !showLobby && !mainDoorOpen,
+    showEntranceExteriorOccluder: false,
+    showAvicennaDoorPortal: false,
+    showPassageOccluder: (!showBoysExterior || !showGirlsExterior) && !passDoorOpen,
+    showBasementSlidingPortal: showBoysExterior, // Always visible from anywhere in Boys' Yard — NEVER vanishes!
+    showBasementInteriorOccluder: showBoysExterior && !showBasement && !basementDoorOpen,
+    showBasementExteriorOccluder: false,
+    showSadraDoorPortal: false,
+  };
+}
+
 

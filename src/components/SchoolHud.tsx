@@ -6,12 +6,16 @@ import {
   ExternalLink,
   Eye,
   Gamepad2,
+  Lock,
   MapPin,
   Navigation,
   Route,
   Settings,
   Sparkles,
+  Star,
   Sun,
+  Trophy,
+  Unlock,
   X,
 } from 'lucide-react';
 import {
@@ -21,12 +25,19 @@ import {
 } from '../school/exhibitionProjects';
 import { toPersianDigits, type TehranTimeInfo } from '../school/iranTimeLighting';
 import { VIEWPOINTS } from '../school/layoutData';
+import {
+  AVICENNA_UNLOCK_POINTS,
+  canAccessViewpoint,
+  canEnterAvicenna,
+} from '../school/progression';
 import { STORY_CHAPTERS } from '../school/storyline';
 import type {
   CameraMode,
+  ExhibitionProgressState,
   ExhibitionProject,
   LightingMode,
   QualityMode,
+  SadraMissionPhase,
   SeatPoint,
   ViewpointId,
 } from '../school/types';
@@ -43,13 +54,16 @@ interface SchoolHudProps {
   storyChapterIndex: number;
   activeView: ViewpointId;
   seatedSeat: SeatPoint | null;
+  sadraMissionPhase: SadraMissionPhase;
   hoveredProject: ExhibitionProject | null;
+  progress: ExhibitionProgressState;
   onChangeMode: (mode: CameraMode) => void;
   onChangeLight: (mode: LightingMode) => void;
   onChangeQuality: (mode: QualityMode) => void;
   onToggleShadows: (enabled: boolean) => void;
   onToggleJoystick: (enabled: boolean) => void;
   onToggleStoryGuide: (enabled: boolean) => void;
+  onToggleScoreGates: (enabled: boolean) => void;
   onSelectStoryChapter: (index: number) => void;
   onJumpStoryChapter: (index: number) => void;
   onSelectView: (id: ViewpointId) => void;
@@ -75,13 +89,16 @@ export const SchoolHud: React.FC<SchoolHudProps> = ({
   storyChapterIndex,
   activeView,
   seatedSeat,
+  sadraMissionPhase,
   hoveredProject,
+  progress,
   onChangeMode,
   onChangeLight,
   onChangeQuality,
   onToggleShadows,
   onToggleJoystick,
   onToggleStoryGuide,
+  onToggleScoreGates,
   onSelectStoryChapter,
   onJumpStoryChapter,
   onSelectView,
@@ -99,24 +116,49 @@ export const SchoolHud: React.FC<SchoolHudProps> = ({
     return () => window.removeEventListener('keydown', onKey);
   }, [settingsOpen]);
 
+  // Hide regular top HUD during Sadra Hall's immersive Warzone mission cutscene
+  if (sadraMissionPhase !== 'idle') return null;
+
   const hoveredMeta = hoveredProject ? SCHOOL_DIVISION_META[hoveredProject.schoolDivision] : null;
   const activeChapter = STORY_CHAPTERS[storyChapterIndex] ?? STORY_CHAPTERS[0];
+  const avicennaUnlocked = canEnterAvicenna(progress);
 
   return (
     <>
-      {/* Minimal Clean Top Bar — Title (Right) + Settings Button (Left) */}
+      {/* Minimal Clean Top Bar — Title + Points/Trophy (Right) + Settings Button (Left) */}
       <header className="fixed top-3 inset-x-3 z-30 flex items-center justify-between gap-2 pointer-events-none">
-        <div className="pointer-events-auto bg-slate-950/84 border border-white/15 rounded-xl px-3.5 py-2 shadow-lg flex items-center gap-2.5">
-          <h1 className="text-[11px] sm:text-sm font-bold text-white whitespace-nowrap leading-snug">
-            مجتمع آموزشی علوم پزشکی شیراز — نمایشگاه سه‌بعدی
-          </h1>
-          <span
-            data-testid="tehran-clock-badge"
-            className="hidden sm:inline-flex items-center gap-1 text-[11px] font-bold text-sky-200/90 border-r border-white/15 pr-2.5 whitespace-nowrap"
+        <div className="pointer-events-auto flex items-center gap-2 flex-wrap">
+          <div className="bg-slate-950/84 border border-white/15 rounded-xl px-3.5 py-2 shadow-lg flex items-center gap-2.5">
+            <h1 className="text-[11px] sm:text-sm font-bold text-white whitespace-nowrap leading-snug">
+              مجتمع آموزشی علوم پزشکی شیراز — نمایشگاه سه‌بعدی
+            </h1>
+            <span
+              data-testid="tehran-clock-badge"
+              className="hidden md:inline-flex items-center gap-1 text-[11px] font-bold text-sky-200/90 border-r border-white/15 pr-2.5 whitespace-nowrap"
+            >
+              <Clock className="w-3 h-3 text-amber-300" aria-hidden="true" />
+              <span>ایران {iranTime.formattedTime}</span>
+            </span>
+          </div>
+
+          <div
+            data-testid="points-hud-badge"
+            className="bg-slate-950/86 border border-amber-400/35 rounded-xl px-3 py-1.5 shadow-lg flex items-center gap-2"
           >
-            <Clock className="w-3 h-3 text-amber-300" aria-hidden="true" />
-            <span>ایران {iranTime.formattedTime}</span>
-          </span>
+            <Star className="w-3.5 h-3.5 text-amber-400 fill-amber-400 shrink-0" aria-hidden="true" />
+            <span className="text-xs font-extrabold text-amber-200 whitespace-nowrap">
+              {toPersianDigits(String(progress.points))} امتیاز
+            </span>
+            {progress.legendAwarded && (
+              <span
+                data-testid="legend-trophy-badge"
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-gradient-to-l from-amber-400 to-yellow-300 text-slate-950 text-[10px] font-black whitespace-nowrap"
+              >
+                <Trophy className="w-3 h-3" aria-hidden="true" />
+                <span>اسطوره نمایشگاه</span>
+              </span>
+            )}
+          </div>
         </div>
 
         <div className="pointer-events-auto relative flex items-center gap-1.5">
@@ -288,24 +330,74 @@ export const SchoolHud: React.FC<SchoolHudProps> = ({
                 </div>
               </div>
 
-              {/* Storyline Dashed Guide Toggle */}
-              <div className="flex items-center justify-between gap-2 pt-0.5">
-                <span className="text-xs font-bold text-slate-200 flex items-center gap-1.5">
-                  <Route className="w-3.5 h-3.5 text-cyan-300" aria-hidden="true" />
-                  <span>خط‌چین راهنمای داستانی</span>
-                </span>
-                <button
-                  type="button"
-                  data-testid="story-guide-toggle-btn"
-                  onClick={() => onToggleStoryGuide(!storyGuideVisible)}
-                  className={`px-3 py-1.5 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer ${
-                    storyGuideVisible
-                      ? 'bg-cyan-500/20 border-cyan-400/45 text-cyan-200'
-                      : 'bg-white/6 border-white/12 text-slate-300'
-                  }`}
+              {/* Storyline Dashed Guide & Score-Gate Hall Lock Toggles */}
+              <div className="space-y-2.5 pt-1 border-t border-white/10">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-bold text-slate-200 flex items-center gap-1.5">
+                    <Route className="w-3.5 h-3.5 text-cyan-300" aria-hidden="true" />
+                    <span>خط‌چین راهنمای داستانی</span>
+                  </span>
+                  <button
+                    type="button"
+                    data-testid="story-guide-toggle-btn"
+                    onClick={() => onToggleStoryGuide(!storyGuideVisible)}
+                    className={`px-3 py-1.5 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer ${
+                      storyGuideVisible
+                        ? 'bg-cyan-500/20 border-cyan-400/45 text-cyan-200'
+                        : 'bg-white/6 border-white/12 text-slate-300'
+                    }`}
+                  >
+                    {storyGuideVisible ? 'فعال' : 'خاموش'}
+                  </button>
+                </div>
+
+                <div
+                  data-testid="settings-score-gates-card"
+                  className="rounded-xl bg-white/5 border border-white/10 p-2.5 space-y-2"
                 >
-                  {storyGuideVisible ? 'فعال' : 'خاموش'}
-                </button>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-amber-200 flex items-center gap-1.5">
+                      {progress.gatesEnabled ? (
+                        <Lock className="w-3.5 h-3.5 text-amber-300" aria-hidden="true" />
+                      ) : (
+                        <Unlock className="w-3.5 h-3.5 text-emerald-300" aria-hidden="true" />
+                      )}
+                      <span>سیستم امتیاز نمایشگاه</span>
+                    </span>
+                    <button
+                      type="button"
+                      data-testid="score-gates-toggle-btn"
+                      onClick={() => onToggleScoreGates(!progress.gatesEnabled)}
+                      className={`px-3 py-1 rounded-lg text-[11px] font-extrabold border transition-colors cursor-pointer ${
+                        progress.gatesEnabled
+                          ? 'bg-amber-400/20 border-amber-300/50 text-amber-200'
+                          : 'bg-emerald-500/20 border-emerald-400/45 text-emerald-200'
+                      }`}
+                    >
+                      {progress.gatesEnabled ? 'فعال' : 'آزاد (غیرفعال)'}
+                    </button>
+                  </div>
+
+                  <div className="flex items-center justify-between text-[10px] text-slate-300">
+                    <span>
+                      امتیاز فعلی: <strong className="text-amber-300">{toPersianDigits(String(progress.points))}</strong> (هر غرفه ۵ امتیاز)
+                    </span>
+                    <span>{toPersianDigits(String(progress.viewedBoothIds.length))} از ۵۰ غرفه</span>
+                  </div>
+
+                  <div
+                    className={`px-2.5 py-1.5 rounded-lg border flex items-center justify-between text-[10px] font-bold ${
+                      avicennaUnlocked
+                        ? 'bg-emerald-500/15 border-emerald-400/35 text-emerald-200'
+                        : 'bg-white/5 border-white/10 text-slate-300'
+                    }`}
+                  >
+                    <span>
+                      سالن اجتماعات ابن‌سینا ({toPersianDigits(String(AVICENNA_UNLOCK_POINTS))} امتیاز)
+                    </span>
+                    <span>{avicennaUnlocked ? 'باز' : 'قفل'}</span>
+                  </div>
+                </div>
               </div>
 
               {/* 4. Quick Jump to Exhibition Pavilions & Campus Zones */}
@@ -315,23 +407,36 @@ export const SchoolHud: React.FC<SchoolHudProps> = ({
                   <span>بخش‌های مدارس و غرفه‌ها</span>
                 </span>
                 <div className="grid grid-cols-2 gap-1.5">
-                  {VIEWPOINTS.map((vp) => {
+                  {VIEWPOINTS.filter((vp) => vp.id !== 'sadra_hall').map((vp) => {
                     const isActive = cameraMode === 'walk' && activeView === vp.id;
+                    const locked = !canAccessViewpoint(progress, vp.id);
+                    const reqPts = AVICENNA_UNLOCK_POINTS;
                     return (
                       <button
                         key={vp.id}
                         type="button"
+                        data-testid={`view-btn-${vp.id}`}
                         onClick={() => {
                           onSelectView(vp.id);
-                          setSettingsOpen(false);
+                          if (!locked) {
+                            setSettingsOpen(false);
+                          }
                         }}
-                        className={`px-2.5 py-2 rounded-xl text-[11px] font-semibold text-right truncate transition-colors cursor-pointer ${
-                          isActive
-                            ? 'bg-sky-400 text-slate-950 font-bold'
-                            : 'bg-white/6 text-slate-200 hover:bg-white/14'
+                        className={`px-2.5 py-2 rounded-xl text-[11px] font-semibold text-right transition-colors cursor-pointer flex items-center justify-between gap-1 ${
+                          locked
+                            ? 'bg-white/4 border border-amber-400/25 text-slate-400 hover:bg-amber-500/10'
+                            : isActive
+                              ? 'bg-sky-400 text-slate-950 font-bold'
+                              : 'bg-white/6 text-slate-200 hover:bg-white/14'
                         }`}
                       >
-                        {vp.label}
+                        <span className="truncate">{vp.label}</span>
+                        {locked && (
+                          <span className="inline-flex items-center gap-0.5 text-[9px] font-extrabold text-amber-300 shrink-0">
+                            <Lock className="w-2.5 h-2.5" aria-hidden="true" />
+                            <span>{toPersianDigits(String(reqPts))}</span>
+                          </span>
+                        )}
                       </button>
                     );
                   })}

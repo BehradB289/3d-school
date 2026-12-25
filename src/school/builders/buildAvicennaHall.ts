@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { SchoolMaterials } from '../materials';
 import type { SchoolTextures } from '../textures';
-import type { SeatPoint } from '../types';
+import type { LightSlotConfig, SeatPoint } from '../types';
 
 export interface AvicennaPortalRig {
   root: THREE.Group;
@@ -10,7 +10,7 @@ export interface AvicennaPortalRig {
   innerRing: THREE.Mesh;
   sparksMesh: THREE.InstancedMesh;
   sparkCount: number;
-  portalLight: THREE.PointLight;
+  portalLightPos: [number, number, number];
 }
 
 export interface AvicennaHallResult {
@@ -19,7 +19,7 @@ export interface AvicennaHallResult {
   walkableMeshes: THREE.Object3D[];
   seatInteractiveMeshes: THREE.InstancedMesh[];
   seats: SeatPoint[];
-  lights: THREE.PointLight[];
+  lightConfigs: LightSlotConfig[];
   backDoorBackdrop: THREE.Mesh;
   stageScreenMat: THREE.MeshStandardMaterial;
   portalRig: AvicennaPortalRig;
@@ -48,7 +48,7 @@ export function buildAvicennaHall(
   exteriorShell.name = 'avicenna_hall_exterior_shell';
 
   const walkableMeshes: THREE.Object3D[] = [];
-  const lights: THREE.PointLight[] = [];
+  const lightConfigs: LightSlotConfig[] = [];
 
   const CENTER_Z = -35.6;
   const SHELL_CENTER_Z = -35.7;
@@ -425,6 +425,9 @@ export function buildAvicennaHall(
           aisleX,
           aisleZ: CENTER_Z,
           yaw: -Math.PI / 2,
+          label: 'صندلی سالن اجتماعات ابن‌سینا',
+          sitEyeHeight: 1.02,
+          triggersPortal: true,
         });
 
         // 1. Sculpted arched burgundy velvet backrest (reclined comfortably toward -X)
@@ -726,21 +729,12 @@ export function buildAvicennaHall(
   projLens.position.set(21.67, 7.1, CENTER_Z);
   group.add(projLens);
 
-  // 3 Balanced Unshadowed Interior PointLights spanning the elongated 27m theater!
-  const hallRearLight = new THREE.PointLight(0xfff1dc, 1.65, 24, 1.15);
-  hallRearLight.position.set(8.6, 7.2, CENTER_Z);
-  group.add(hallRearLight);
-  lights.push(hallRearLight);
-
-  const hallMidLight = new THREE.PointLight(0xfff2e0, 1.8, 26, 1.12);
-  hallMidLight.position.set(16.8, 7.2, CENTER_Z);
-  group.add(hallMidLight);
-  lights.push(hallMidLight);
-
-  const stageSpotLight = new THREE.PointLight(0xffe7c4, 1.85, 22, 1.15);
-  stageSpotLight.position.set(25.2, 6.25, CENTER_Z);
-  group.add(stageSpotLight);
-  lights.push(stageSpotLight);
+  // 3 Balanced Unshadowed Interior Light Configs spanning the elongated 27m theater (driven by zero-recompile pool!)
+  lightConfigs.push(
+    { x: 8.6, y: 7.2, z: CENTER_Z, color: 0xfff1dc, intensity: 1.65, distance: 24, decay: 1.15 },
+    { x: 16.8, y: 7.2, z: CENTER_Z, color: 0xfff2e0, intensity: 1.8, distance: 26, decay: 1.12 },
+    { x: 25.2, y: 6.25, z: CENTER_Z, color: 0xffe7c4, intensity: 1.85, distance: 22, decay: 1.15 }
+  );
 
   // =========================================================================
   // 8. 3D ANIMATED DIMENSIONAL STAGE PORTAL RIG (Hidden until player sits!)
@@ -852,11 +846,6 @@ export function buildAvicennaHall(
 
   group.add(portalRoot);
 
-  const portalLight = new THREE.PointLight(0x56d8ff, 0, 26, 1.25);
-  portalLight.position.set(INT_MAX_X - 2.3, STAGE_TOP_Y + 2.3, CENTER_Z);
-  portalLight.visible = false;
-  group.add(portalLight);
-
   scene.add(group);
 
   return {
@@ -865,7 +854,7 @@ export function buildAvicennaHall(
     walkableMeshes,
     seatInteractiveMeshes: [seatBackInst, seatCushionInst, seatShellInst],
     seats,
-    lights,
+    lightConfigs,
     backDoorBackdrop,
     stageScreenMat,
     portalRig: {
@@ -875,7 +864,7 @@ export function buildAvicennaHall(
       innerRing,
       sparksMesh,
       sparkCount: SPARK_COUNT,
-      portalLight,
+      portalLightPos: [INT_MAX_X - 2.3, STAGE_TOP_Y + 2.3, CENTER_Z],
     },
   };
 }

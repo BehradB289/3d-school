@@ -208,8 +208,9 @@ test('player is blocked by solid building walls, Girls School rockery, kiosks, a
   const hitBuffet = resolvePlayerPosition(5.8, 21.0, 5.8, 23.0, 0);
   assert.ok(hitBuffet.z <= 21.79, `Player clipped into Buffet: z=${hitBuffet.z}`);
 
-  const hitPP = resolvePlayerPosition(18.6, 15.8, 18.6, 17.2, 0);
-  assert.ok(hitPP.z <= 16.14, `Player clipped into Ping-Pong table: z=${hitPP.z}`);
+  // Ping-Pong tables were relocated in front of middle Blue Conex (X=12.55, Z=17.5 & 20.1)
+  const hitPP = resolvePlayerPosition(12.55, 15.8, 12.55, 17.2, 0);
+  assert.ok(hitPP.z <= 16.32, `Player clipped into Ping-Pong table: z=${hitPP.z}`);
 });
 
 test('center Boys volleyball net is removed so the grand exhibition plaza stays wide open', () => {
@@ -233,12 +234,17 @@ test('character eye height is lowered slightly to 1.52m and Girls entrance walk-
 });
 
 test('all courtyard trees, planters, fences, nets, canopy columns, and aligned Girls sports props are solid', () => {
-  // Boys courtyard trees & nets
+  // Boys courtyard trees & nets (shifted cleanly clear of benches!)
   assert.equal(isPointClear(7.8, -19.1), false, 'North cypress trunk must block walking');
-  assert.equal(isPointClear(30.1, -3.6), false, 'East wall autumn tree must block walking');
+  assert.equal(isPointClear(30.25, -4.15), false, 'East wall autumn tree must block walking');
   assert.equal(isPointClear(-25.4, -6.2), false, 'West wall autumn tree must block walking');
-  assert.equal(isPointClear(-13.8, 22.1), false, 'South wall autumn tree must block walking');
+  assert.equal(isPointClear(-14.65, 21.65), false, 'South wall autumn tree must block walking');
   assert.equal(isPointClear(25.2, 0.0), false, 'East mini-tennis net must block walking');
+
+  // Solid exterior staircase railings (HS, Main Stage, Mosque & Girls School) prevent clipping through handrails
+  assert.equal(isPointClear(22.1, -16.15, PLAYER_RADIUS, CAMPUS_COLLIDERS, 0.6), false, 'HS stair south handrail must be solid');
+  assert.equal(isPointClear(-5.8, -15.85, PLAYER_RADIUS, CAMPUS_COLLIDERS, 0.6), false, 'Main left stair south handrail must be solid');
+  assert.equal(isPointClear(-11.4, -24.15, PLAYER_RADIUS, CAMPUS_COLLIDERS, 0.2), false, 'Basement exterior stair north curb/rail must be solid');
 
   // Girls planters, rockery fence, columns & aligned sports layout
   assert.equal(isPointClear(-33.4, -26.7), false, 'Girls NE planter & cypress must block walking');

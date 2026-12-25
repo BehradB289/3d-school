@@ -68,11 +68,75 @@ export interface SadraMissionSnapshot {
   vrmReady: boolean;
 }
 
+export type SportModeId = 'football' | 'basketball';
+export type LegendEasterEggId = 'fireworks' | 'jetpack';
+
 export interface ExhibitionProgressState {
   points: number;
+  spentPoints: number;
   viewedBoothIds: string[];
   gatesEnabled: boolean;
   legendAwarded: boolean;
+  funActivitiesUnlocked: boolean;
+  exhibitionCompleted: boolean;
+  sadraCompleted: boolean;
+  replayAnimations: boolean;
+  eatenFoodIds: BuffetItemId[];
+  playedSports: SportModeId[];
+  discoveredEasterEggs: LegendEasterEggId[];
+  peerlessAwarded: boolean;
+}
+
+export interface PeerlessProgress {
+  boothsViewed: number;
+  boothsTotal: number;
+  legendDone: boolean;
+  foodsEaten: number;
+  foodsTotal: number;
+  sportsPlayed: number;
+  sportsTotal: number;
+  easterEggsFound: number;
+  easterEggsTotal: number;
+  completedCategories: number;
+  totalCategories: number;
+}
+
+export type BuffetItemId = 'donut' | 'sandwich' | 'juice';
+
+export interface BuffetItemConfig {
+  id: BuffetItemId;
+  name: string;
+  subtitle: string;
+  cost: number;
+  maxBites: number;
+  actionVerb: string;
+  accentHex: string;
+}
+
+export interface HeldSnackState {
+  itemId: BuffetItemId;
+  name: string;
+  bitesLeft: number;
+  maxBites: number;
+  actionVerb: string;
+  isEating: boolean;
+}
+
+export type MiniGameMode = 'none' | 'football' | 'basketball';
+
+export type MiniGameFeedbackKind = 'idle' | 'score' | 'miss' | 'saved' | 'rim';
+
+export interface MiniGameSnapshot {
+  mode: MiniGameMode;
+  phase: 'aiming' | 'flying' | 'result';
+  score: number;
+  streak: number;
+  bestStreak: number;
+  attempts: number;
+  aimNormalized: number; // -1 (left) .. +1 (right)
+  power: number; // 0 .. 1
+  feedbackKind: MiniGameFeedbackKind;
+  feedbackText: string;
 }
 
 export interface HallLockInfo {

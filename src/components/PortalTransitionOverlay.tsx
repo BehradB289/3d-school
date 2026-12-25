@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React from 'react';
 import { ArrowRight, Bot, Box, ExternalLink, Sparkles, Trophy } from 'lucide-react';
 import { VETREN_3D_WORLD_URL } from '../school/exhibitionProjects';
 import { toPersianDigits } from '../school/iranTimeLighting';
@@ -13,7 +13,6 @@ interface PortalTransitionOverlayProps {
 }
 
 const STAR_ANGLES = Array.from({ length: 20 }, (_, i) => `${i * 18}deg`);
-const PORTAL_COUNTDOWN_SECONDS = 6;
 
 export const PortalTransitionOverlay: React.FC<PortalTransitionOverlayProps> = ({
   seatedSeat,
@@ -22,46 +21,6 @@ export const PortalTransitionOverlay: React.FC<PortalTransitionOverlayProps> = (
   currentPoints,
   onStandUp,
 }) => {
-  const [countdown, setCountdown] = useState(PORTAL_COUNTDOWN_SECONDS);
-  const [launched, setLaunched] = useState(false);
-  const autoLinkRef = useRef<HTMLAnchorElement | null>(null);
-  const autoTriggeredRef = useRef(false);
-
-  useEffect(() => {
-    if (!seatedSeat || (portalPhase !== 'welcome' && portalPhase !== 'ready')) {
-      setCountdown(PORTAL_COUNTDOWN_SECONDS);
-      setLaunched(false);
-      autoTriggeredRef.current = false;
-      return;
-    }
-
-    setCountdown(PORTAL_COUNTDOWN_SECONDS);
-    setLaunched(false);
-    autoTriggeredRef.current = false;
-
-    const timers: number[] = [];
-    for (let s = 1; s < PORTAL_COUNTDOWN_SECONDS; s++) {
-      timers.push(window.setTimeout(() => setCountdown(PORTAL_COUNTDOWN_SECONDS - s), s * 1000));
-    }
-    timers.push(
-      window.setTimeout(() => {
-        setCountdown(0);
-        setLaunched(true);
-        if (!autoTriggeredRef.current) {
-          autoTriggeredRef.current = true;
-          // Native anchor click respects iframe security (never uses window.open)
-          autoLinkRef.current?.click();
-        }
-      }, PORTAL_COUNTDOWN_SECONDS * 1000)
-    );
-
-    return () => {
-      for (const id of timers) {
-        window.clearTimeout(id);
-      }
-    };
-  }, [seatedSeat, portalPhase]);
-
   if (!seatedSeat || sadraMissionActive) return null;
 
   // Normal campus chairs & benches (Basement, Lobby, Courtyards): clean stand-up HUD bar, NO portal!
@@ -92,23 +51,9 @@ export const PortalTransitionOverlay: React.FC<PortalTransitionOverlayProps> = (
 
   return (
     <>
-      {/* Hidden native anchor for clean new-tab redirect after welcome countdown */}
-      <a
-        ref={autoLinkRef}
-        href={VETREN_3D_WORLD_URL}
-        target="_blank"
-        rel="noopener noreferrer"
-        tabIndex={-1}
-        aria-hidden="true"
-        className="hidden"
-      >
-        ورود به نمایشگاه مجازی مدرسه با دستیارهای 3D و AI
-      </a>
-
       {/* Act 1 & Act 2: Keep center viewport 100% OPEN so user watches the 3D Stage Portal open & suck them in! */}
       {isInTheaterAct && (
         <>
-          {/* Dramatic edge vignette intensifying during Act 2 gravitational suction */}
           <div
             aria-hidden="true"
             className="pointer-events-none fixed inset-0 z-30 transition-opacity duration-500"
@@ -128,7 +73,7 @@ export const PortalTransitionOverlay: React.FC<PortalTransitionOverlayProps> = (
             className="fixed bottom-6 left-1/2 -translate-x-1/2 z-40 flex items-center gap-3 bg-[#071229]/92 border border-sky-400/50 rounded-2xl px-4 py-2.5 shadow-2xl max-w-[92vw]"
           >
             <span
-              className={`w-2.5 h-2.5 rounded-full shrink-0 animate-ping ${
+              className={`w-2.5 h-2.5 rounded-full shrink-0 ${
                 portalPhase === 'suction' ? 'bg-violet-300' : 'bg-cyan-300'
               }`}
             />
@@ -149,12 +94,12 @@ export const PortalTransitionOverlay: React.FC<PortalTransitionOverlayProps> = (
         </>
       )}
 
-      {/* Act 3: Radiant Portal Entry Flash + Cosmic Welcome Screen + 3s Countdown -> https://behradb289.github.io/3d-v */}
+      {/* Act 3: Radiant Portal Welcome Screen — MANUAL CLICK ONLY (NEVER auto-redirects!) */}
       {(portalPhase === 'welcome' || portalPhase === 'ready') && (
         <div
           dir="rtl"
           data-testid="portal-transition-overlay"
-          data-portal-phase={launched ? 'ready' : 'welcome'}
+          data-portal-phase="ready"
           role="dialog"
           aria-modal="true"
           aria-label="خوش‌آمدگویی نمایشگاه مجازی مدرسه با دستیارهای 3D و AI"
@@ -164,13 +109,11 @@ export const PortalTransitionOverlay: React.FC<PortalTransitionOverlayProps> = (
               'radial-gradient(circle at 50% 45%, rgba(28, 86, 184, 0.96) 0%, rgba(13, 24, 62, 0.98) 46%, rgba(4, 8, 22, 0.995) 100%)',
           }}
         >
-          {/* Radiant White-Cyan Portal Entry Flash */}
           <div
             aria-hidden="true"
             className="portal-flash-in pointer-events-none absolute inset-0 z-20 bg-gradient-to-b from-cyan-100 via-white to-sky-200"
           />
 
-          {/* Starlight Warp Streaks */}
           <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
             {STAR_ANGLES.map((angle, idx) => (
               <span
@@ -190,7 +133,6 @@ export const PortalTransitionOverlay: React.FC<PortalTransitionOverlayProps> = (
             ))}
           </div>
 
-          {/* Concentric Expanding Dimensional Portal Rings */}
           <div
             className="pointer-events-none absolute inset-0 flex items-center justify-center"
             aria-hidden="true"
@@ -220,7 +162,6 @@ export const PortalTransitionOverlay: React.FC<PortalTransitionOverlayProps> = (
             />
           </div>
 
-          {/* Story Finale Welcome Card */}
           <div className="portal-card-in relative z-10 w-full max-w-lg rounded-3xl bg-[#071126]/95 border border-sky-300/45 px-6 py-7 sm:px-8 sm:py-8 text-center shadow-2xl space-y-5">
             <div className="flex items-center justify-center gap-2 flex-wrap">
               <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-cyan-400/15 border border-cyan-300/40 text-cyan-200 text-xs font-bold">
@@ -245,23 +186,9 @@ export const PortalTransitionOverlay: React.FC<PortalTransitionOverlayProps> = (
                 به نمایشگاه مجازی مدرسه با دستیارهای 3D و AI خوش آمدید
               </h2>
               <p className="text-xs sm:text-sm text-sky-100/85 leading-relaxed">
-                {launched
-                  ? 'دروازه با موفقیت گشوده شد! اگر صفحه نمایشگاه به‌صورت خودکار باز نشد، روی دکمه زیر کلیک کنید.'
-                  : `در حال انتقال خودکار به دنیای سه‌بعدی نمایشگاه تا ${toPersianDigits(String(countdown))} ثانیه دیگر...`}
+                دروازه آماده ورود است! هر زمان مایل بودید روی دکمه زیر کلیک کنید تا وارد دنیای نمایشگاه مجازی شوید. همچنین بوفه خوراکی‌ها و بازی‌های فوتبال و بسکتبال در حیاط پسرانه برای شما باز شد!
               </p>
-            </div>
-
-            {/* Smooth Countdown Bar */}
-            <div className="space-y-1.5">
-              <div className="h-2.5 w-full rounded-full bg-white/10 overflow-hidden p-0.5">
-                <div
-                  className="h-full rounded-full bg-gradient-to-l from-cyan-300 via-sky-400 to-violet-400 transition-all duration-700 ease-out"
-                  style={{
-                    width: `${launched ? 100 : ((PORTAL_COUNTDOWN_SECONDS - countdown) / PORTAL_COUNTDOWN_SECONDS) * 86 + 14}%`,
-                  }}
-                />
-              </div>
-              <p dir="ltr" className="text-[11px] font-mono text-sky-300/85">
+              <p dir="ltr" className="text-[11px] font-mono text-sky-300/85 pt-0.5">
                 behradb289.github.io/3d-v
               </p>
             </div>
@@ -281,7 +208,7 @@ export const PortalTransitionOverlay: React.FC<PortalTransitionOverlayProps> = (
                 </span>
               </div>
               <p className="text-xs text-amber-50/90 leading-relaxed font-semibold">
-                اگر نمی‌خواهید وارد دنیای دیگر شوید، می‌توانید در مدرسه بمانید، ۱۰۰ امتیاز جمع کنید و پایان مخفی (ایستر اگ) نمایشگاه را بگیرید!
+                اگر نمی‌خواهید وارد دنیای دیگر شوید، می‌توانید در مدرسه بمانید، از بوفه و بازی‌های حیاط لذت ببرید یا ۱۰۰ امتیاز جمع کنید و پایان مخفی (ایستر اگ) نمایشگاه را بگیرید!
               </p>
             </div>
 

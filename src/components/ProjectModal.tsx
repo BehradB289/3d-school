@@ -46,31 +46,34 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({ project, onClose }) 
         />
 
         {/* Header */}
-        <div className="flex items-start justify-between gap-3 px-5 pt-4 pb-3 border-b border-white/10 bg-[#0d1526]">
+        <div className="flex items-start justify-between gap-2.5 px-3.5 sm:px-5 pt-3.5 sm:pt-4 pb-3 border-b border-white/10 bg-[#0d1526]">
           <div className="space-y-1.5 min-w-0">
             <div className="flex flex-wrap items-center gap-1.5">
               <span
-                className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg border text-[11px] font-bold ${divMeta.badgeClass}`}
+                className={`inline-flex items-center gap-1 px-2 sm:px-2.5 py-0.5 rounded-lg border text-[10px] sm:text-[11px] font-bold ${divMeta.badgeClass}`}
               >
-                <GraduationCap className="w-3.5 h-3.5" aria-hidden="true" />
-                {divMeta.label}
+                <GraduationCap className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span>{divMeta.label}</span>
               </span>
-              <span className="inline-flex items-center px-2 py-0.5 rounded-lg bg-white/8 border border-white/10 text-[11px] font-medium text-slate-200">
+              <span className="inline-flex items-center px-2 py-0.5 rounded-lg bg-white/8 border border-white/10 text-[10px] sm:text-[11px] font-medium text-slate-200">
                 {project.categoryLabel}
               </span>
               {project.badgeLabel && (
-                <span className="inline-flex items-center px-2 py-0.5 rounded-lg bg-white/5 border border-white/10 text-[11px] text-slate-300">
+                <span className="inline-flex items-center px-2 py-0.5 rounded-lg bg-white/5 border border-white/10 text-[10px] sm:text-[11px] text-slate-300">
                   {project.badgeLabel}
                 </span>
               )}
             </div>
             <h2
               id="project-modal-title"
-              className="text-base sm:text-lg font-extrabold text-white leading-snug"
+              className="text-sm sm:text-lg font-extrabold text-white leading-snug break-words"
             >
               {project.detailHeading || project.title}
             </h2>
-            <p className="text-xs sm:text-sm font-medium leading-relaxed" style={{ color: project.primaryHex }}>
+            <p
+              className="text-xs sm:text-sm font-medium leading-relaxed break-words"
+              style={{ color: project.primaryHex }}
+            >
               {project.detailHook || project.subtitle}
             </p>
           </div>
@@ -79,22 +82,22 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({ project, onClose }) 
             type="button"
             onClick={onClose}
             aria-label="بستن جزئیات پروژه"
-            className="w-9 h-9 rounded-xl bg-white/8 hover:bg-white/18 border border-white/12 flex items-center justify-center text-slate-200 shrink-0 transition-colors cursor-pointer"
+            className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-white/8 hover:bg-white/18 border border-white/12 flex items-center justify-center text-slate-200 shrink-0 transition-colors cursor-pointer"
           >
             <X className="w-4 h-4" aria-hidden="true" />
           </button>
         </div>
 
         {/* Scrollable Body */}
-        <div className="flex-1 overflow-y-auto px-5 py-4 space-y-5">
+        <div className="flex-1 overflow-y-auto px-3.5 sm:px-5 py-3.5 sm:py-4 space-y-4 sm:space-y-5">
           {/* Prominent 1-Click 2D Exhibition Site Banner */}
-          <div className="rounded-xl p-3.5 bg-gradient-to-l from-sky-500/18 via-indigo-500/14 to-slate-900 border border-sky-400/35 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
-            <div className="space-y-0.5">
+          <div className="rounded-xl p-3 sm:p-3.5 bg-gradient-to-l from-sky-500/18 via-indigo-500/14 to-slate-900 border border-sky-400/35 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2.5 sm:gap-3">
+            <div className="space-y-0.5 min-w-0">
               <p className="text-xs sm:text-sm font-bold text-white flex items-center gap-1.5">
                 <Sparkles className="w-4 h-4 text-sky-300 shrink-0" aria-hidden="true" />
                 <span>مشاهده عکس‌ها، ویدیو و فایل ارائه این پروژه</span>
               </p>
-              <p className="text-[11px] text-slate-300">
+              <p className="text-[11px] text-slate-300 leading-relaxed">
                 برای تماشای کامل گالری تصاویر، دمو ویدیویی و جزئیات در سایت اصلی نمایشگاه ۲بعدی کلیک کنید.
               </p>
             </div>
@@ -103,7 +106,7 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({ project, onClose }) 
               target="_blank"
               rel="noopener noreferrer"
               data-testid="open-2d-exhibition-link"
-              className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-sky-400 hover:bg-sky-300 text-slate-950 font-extrabold text-xs whitespace-nowrap shrink-0 transition-colors shadow-lg shadow-sky-500/20"
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-sky-400 hover:bg-sky-300 text-slate-950 font-extrabold text-xs whitespace-nowrap shrink-0 transition-colors shadow-lg shadow-sky-500/20"
             >
               <span>ورود به نمایشگاه ۲بعدی</span>
               <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />

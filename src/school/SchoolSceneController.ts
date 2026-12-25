@@ -28,6 +28,7 @@ import {
   computeIranSkyLighting,
   getEffectiveHour,
   getTehranTimeInfo,
+  isNightLightingMode,
   type TehranTimeInfo,
 } from './iranTimeLighting';
 import { CAMPUS_COLLIDERS, PLAYER_EYE_HEIGHT, VIEWPOINTS } from './layoutData';
@@ -41,11 +42,20 @@ import {
   type PortalVisibilityResult,
 } from './physics';
 import {
+  BuffetVendorController,
+  FirstPersonSnackController,
+} from './buffetSystem';
+import { CourtyardMiniGameController } from './courtyardMiniGames';
+import { LegendSurprisesController } from './legendSurprises';
+import {
   canEnterAvicenna,
-  canTriggerSadraEasterEgg,
+  canPlayFunActivities,
   createDefaultProgress,
   getActiveGateColliders,
   getHallLockInfo,
+  shouldPlayAvicennaPortalAnimation,
+  shouldPlaySadraCutscene,
+  shouldShowStoryGuide,
 } from './progression';
 import { sadraAudio } from './sadraAudio';
 import { SADRA_DIALOGUE_BEATS, type SadraSeatBriefingLayout } from './sadraVrmLoader';
@@ -60,18 +70,24 @@ import { createSchoolTextures, type SchoolTextures } from './textures';
 import type {
   AABBCollider,
   ActiveZone,
+  BuffetItemConfig,
+  BuffetItemId,
   CameraMode,
   ExhibitionProgressState,
   ExhibitionProject,
   HallLockInfo,
+  HeldSnackState,
+  LegendEasterEggId,
   LightingMode,
   LightSlotConfig,
+  MiniGameSnapshot,
   PortalSequencePhase,
   QualityMode,
   SadraMissionPhase,
   SadraMissionSnapshot,
   SadraProjectorMode,
   SeatPoint,
+  SportModeId,
   ViewpointId,
 } from './types';
 
@@ -107,6 +123,14 @@ export interface SceneCallbacks {
   onHallLocked?: (info: HallLockInfo) => void;
   onSadraMissionChange?: (snapshot: SadraMissionSnapshot) => void;
   onSadraVictory?: () => void;
+  onExhibitionCompleted?: () => void;
+  onOpenBuffet?: () => void;
+  onHeldSnackChange?: (snack: HeldSnackState | null) => void;
+  onSnackFinished?: (item: BuffetItemConfig) => void;
+  onMiniGameChange?: (snapshot: MiniGameSnapshot) => void;
+  onSportPlayed?: (sport: SportModeId) => void;
+  onFireworksBlockedDaytime?: () => void;
+  onEasterEggTriggered?: (egg: LegendEasterEggId, active: boolean) => void;
 }
 
 export class SchoolSceneController {
@@ -243,6 +267,18 @@ export class SchoolSceneController {
   private hoveringSeat = false;
   private lastHoverCheck = 0;
 
+  // Boys' Courtyard Donut Buffet (Rolling Shutter + Real VRM Vendor + 3D Edible Snacks), Sports & Legend Surprises
+  private buffetHitboxMesh: THREE.Mesh | null = null;
+  private buffetShutterPivot: THREE.Group | null = null;
+  private buffetCounterSnacksGroup: THREE.Group | null = null;
+  private buffetShutterOpen = 0;
+  private buffetVendor: BuffetVendorController | null = null;
+  private snackController: FirstPersonSnackController | null = null;
+  private miniGameController: CourtyardMiniGameController | null = null;
+  private legendSurprises: LegendSurprisesController | null = null;
+  private jumpOffsetY = 0;
+  private jumpVelY = 0;
+
   // Guided 5-Chapter Storyline + Animated 3D Dashed Floor Trail
   private storyGuideGroup!: THREE.Group;
   private storyDashMesh!: THREE.InstancedMesh;
@@ -343,6 +379,21 @@ export class SchoolSceneController {
         return;
       }
 
+      if (this.miniGameController && this.miniGameController.getMode() !== 'none') {
+        if (e.code === 'Escape') {
+          this.exitMiniGame();
+        } else if (e.code === 'Space') {
+          e.preventDefault();
+          this.miniGameController.shoot();
+        }
+        return;
+      }
+
+      if (e.code === 'KeyE' && this.snackController?.getState()) {
+        this.snackController.takeBite();
+        return;
+      }
+
       if (isMoveKey) {
         this.autoTarget = null;
         if (this.seatedSeat) {
@@ -350,6 +401,18 @@ export class SchoolSceneController {
         }
       } else if ((e.code === 'Space' || e.code === 'Escape') && this.seatedSeat) {
         this.standUp();
+      } else if (
+        e.code === 'Space' &&
+        !this.seatedSeat &&
+        this.mode === 'walk' &&
+        this.currentZone === 'outside' &&
+        this.legendSurprises?.isJetpackActive() &&
+        this.jumpOffsetY < 0.1
+      ) {
+        e.preventDefault();
+        this.jumpVelY = 7.4;
+        this.legendSurprises.spawnJetpackBurst(this.pos.x, this.currentGroundY + 0.4, this.pos.z);
+        this.callbacks.onEasterEggTriggered?.('jetpack', true);
       }
     };
 
@@ -376,8 +439,13 @@ export class SchoolSceneController {
         this.lastPointerX = e.clientX;
         this.lastPointerY = e.clientY;
 
-        // Lock camera during Sadra Warzone cinematic briefing!
-        if (this.sadraMissionPhase !== 'idle') return;
+        // Lock camera during Sadra Warzone cinematic briefing or active courtyard mini-games!
+        if (
+          this.sadraMissionPhase !== 'idle' ||
+          (this.miniGameController && this.miniGameController.getMode() !== 'none')
+        ) {
+          return;
+        }
 
         if (this.mode === 'walk') {
           this.targetYaw -= dx * 0.0042;
@@ -409,11 +477,18 @@ export class SchoolSceneController {
         if (this.sadraMissionPhase === 'launch_ready' && this.tryClickSadraLaunchButton(e.clientX, e.clientY)) {
           return;
         }
-        if (this.sadraMissionPhase !== 'idle') {
+        if (
+          this.sadraMissionPhase !== 'idle' ||
+          (this.miniGameController && this.miniGameController.getMode() !== 'none')
+        ) {
           return;
         }
         // Priority 1: Clicking any of the 50 3D project exhibition booths opens its detail modal!
         if (this.trySelectProjectAtPointer(e.clientX, e.clientY)) {
+          return;
+        }
+        // Priority 1b: Clicking Donut Buffet window or Boys' Courtyard Futsal/Basketball starter balls!
+        if (this.mode === 'walk' && this.tryInteractCourtyardActivity(e.clientX, e.clientY)) {
           return;
         }
         // Priority 2: Clicking any chair or bench across the entire campus sits down smoothly
@@ -506,6 +581,11 @@ export class SchoolSceneController {
     add(this.sadraBriefingRig?.actorSquad.group);
     add(this.sadraBriefingRig?.launchConsoleGroup);
     add(this.sadraBriefingRig?.projectorBeamMesh);
+    add(this.buffetShutterPivot);
+    add(this.buffetCounterSnacksGroup);
+    add(this.buffetVendor?.root);
+    add(this.miniGameController?.root);
+    add(this.legendSurprises?.root);
     return dyn;
   }
 
@@ -565,7 +645,8 @@ export class SchoolSceneController {
       const h = this.container.clientHeight || window.innerHeight;
 
       this.scene = new THREE.Scene();
-      this.camera = new THREE.PerspectiveCamera(58, w / h, 0.14, 340);
+      this.camera = new THREE.PerspectiveCamera(58, w / h, 0.1, 340);
+      this.scene.add(this.camera);
 
       this.renderer = new THREE.WebGLRenderer({
         antialias: !this.isSoftwareGl,
@@ -644,7 +725,41 @@ export class SchoolSceneController {
       this.passageOccluder = mainRes.passageOccluder;
       this.sharedCampusGroup.add(mainRes.sharedBoundaryGroup);
 
-      buildSouthEastZone(extSceneProxy, this.textures, this.materials);
+      const seRes = buildSouthEastZone(extSceneProxy, this.textures, this.materials);
+      this.buffetHitboxMesh = seRes.buffetHitboxMesh;
+      this.buffetShutterPivot = seRes.buffetShutterPivot;
+      this.buffetCounterSnacksGroup = seRes.buffetCounterSnacksGroup;
+
+      const initiallyUnlocked = canPlayFunActivities(this.progressState);
+      this.buffetShutterOpen = initiallyUnlocked ? 1 : 0;
+      this.buffetShutterPivot.scale.y = initiallyUnlocked ? 0.06 : 1.0;
+      this.buffetCounterSnacksGroup.visible = initiallyUnlocked;
+
+      // Mount real VRM Donut Buffet shopkeeper behind serving window + 1st-person 3D edible snack rig + Boys' Courtyard mini-games & Legend surprises!
+      this.buffetVendor = new BuffetVendorController(seRes.buffetVendorAnchor);
+      this.buffetVendor.root.visible = initiallyUnlocked;
+      this.exteriorCampusGroup.add(this.buffetVendor.root);
+      void this.buffetVendor.loadVrm();
+
+      this.snackController = new FirstPersonSnackController(
+        (snack) => this.callbacks.onHeldSnackChange?.(snack),
+        (item) => this.callbacks.onSnackFinished?.(item)
+      );
+      this.camera.add(this.snackController.root);
+
+      this.miniGameController = new CourtyardMiniGameController(
+        (snap) => this.callbacks.onMiniGameChange?.(snap),
+        (sport) => this.callbacks.onSportPlayed?.(sport)
+      );
+      this.miniGameController.setUnlocked(initiallyUnlocked);
+      this.exteriorCampusGroup.add(this.miniGameController.root);
+      void this.miniGameController.loadGoalkeeperVrm();
+
+      this.legendSurprises = new LegendSurprisesController();
+      this.legendSurprises.setUnlocked(initiallyUnlocked);
+      this.legendSurprises.setIsNight(this.isNightTime());
+      this.exteriorCampusGroup.add(this.legendSurprises.root);
+
       const mosqueRes = buildMosqueAndWest(sharedSceneProxy, this.textures, this.materials);
       const sportsRes = buildSportsAndProps(extSceneProxy, this.materials);
       buildTrees(extSceneProxy, this.textures, this.materials);
@@ -1319,6 +1434,7 @@ export class SchoolSceneController {
     const effectiveHour = getEffectiveHour(mode);
     const preset = computeIranSkyLighting(effectiveHour, isUltra);
     this.currentNightFactor = preset.nightFactor;
+    this.legendSurprises?.setIsNight(this.isNightTime());
 
     this.skyMat.uniforms.topColor.value.setHex(preset.topColor);
     this.skyMat.uniforms.midColor.value.setHex(preset.midColor);
@@ -1454,6 +1570,24 @@ export class SchoolSceneController {
     this.activeColliders = [...CAMPUS_COLLIDERS, ...getActiveGateColliders(progress)];
     if (this.avicennaLockSign) {
       this.avicennaLockSign.visible = !canEnterAvicenna(progress);
+    }
+    const funUnlocked = canPlayFunActivities(progress);
+    if (this.miniGameController) {
+      this.miniGameController.setUnlocked(funUnlocked);
+    }
+    if (this.legendSurprises) {
+      this.legendSurprises.setUnlocked(funUnlocked);
+    }
+    if (this.buffetVendor) {
+      this.buffetVendor.root.visible = funUnlocked;
+    }
+    if (this.buffetCounterSnacksGroup) {
+      this.buffetCounterSnacksGroup.visible = funUnlocked;
+    }
+    if (this.storyGuideGroup) {
+      const inUnderground = this.currentZone === 'basement' || this.currentZone === 'sadra';
+      this.storyGuideGroup.visible =
+        this.storyGuideVisible && shouldShowStoryGuide(progress) && !this.seatedSeat && !inUnderground;
     }
   }
 
@@ -1642,6 +1776,29 @@ export class SchoolSceneController {
     this.startSadraMission(this.seatedSeat);
   }
 
+  public resetStoryReplayState(): void {
+    const seat = this.seatedSeat;
+    this.seatedSeat = null;
+    this.autoTarget = null;
+    this.vel.set(0, 0, 0);
+    this.resetStagePortal();
+    this.resetSadraMission();
+    if (seat) {
+      const aisleY = getGroundHeight(seat.aisleX, seat.aisleZ, seat.y);
+      this.currentGroundY = aisleY;
+      this.pos.set(seat.aisleX, aisleY + PLAYER_EYE_HEIGHT, seat.aisleZ);
+      this.yaw = this.targetYaw = seat.yaw;
+      this.pitch = this.targetPitch = 0;
+    }
+    this.storyGuideVisible = true;
+    this.storyChapterIndex = 0;
+    this.rebuildStoryPath(true);
+    this.updateZoneCulling(true);
+    if (seat) {
+      this.callbacks.onSeatChange?.(null);
+    }
+  }
+
   private tryClickSadraLaunchButton(clientX: number, clientY: number): boolean {
     if (!this.sadraBriefingRig?.launchConsoleGroup.visible) return false;
     const rect = this.container.getBoundingClientRect();
@@ -1715,12 +1872,12 @@ export class SchoolSceneController {
       let allPositioned = true;
       for (let i = 0; i < rig.actorSquad.actors.length; i++) {
         const actor = rig.actorSquad.actors[i];
-        const maxWp = actor.config.id === 'commander' ? 1 : undefined;
+        const maxWp = actor.config.id === 'commander' ? 2 : undefined;
         const done = actor.stepWalkToWaypoint(this.sadraActTime, dt, this.elapsed, maxWp);
         if (!done) allPositioned = false;
       }
 
-      if (allPositioned || this.sadraActTime >= 4.8) {
+      if (allPositioned || this.sadraActTime >= 5.6) {
         this.sadraMissionPhase = 'lights_out';
         this.sadraActTime = 0;
         this.sadraSwitchPlayed = false;
@@ -1954,6 +2111,7 @@ export class SchoolSceneController {
   }
 
   public sitOnSeat(seat: SeatPoint): void {
+    this.exitMiniGame();
     this.mode = 'walk';
     this.autoTarget = null;
     this.vel.set(0, 0, 0);
@@ -1962,34 +2120,48 @@ export class SchoolSceneController {
 
     if (seat.triggersPortal) {
       this.resetSadraMission();
-      // Avicenna Auditorium Seat -> Begin Act 1: 3D Dimensional Stage Portal Opening!
-      this.pos.set(seat.x + 0.14, seat.y + (seat.sitEyeHeight ?? 1.02) + 0.28, seat.z);
-      this.yaw = this.targetYaw = seat.yaw;
-      this.pitch = this.targetPitch = 0.04;
-
-      this.portalPhase = 'opening';
-      this.portalSeqTime = 0;
-      this.portalStartMs = performance.now();
-      this.portalLightIntensity = 5.5;
-      this.avicennaDimFactor = 0.72;
-      if (this.portalRig) {
-        this.portalRig.root.visible = true;
-        this.portalRig.root.scale.setScalar(0.45);
-        this.portalRig.vortexMat.uniforms.uOpen.value = 0.65;
-      }
-      if (this.storyGuideGroup) {
-        this.storyGuideGroup.visible = false;
-      }
-
+      this.callbacks.onExhibitionCompleted?.();
       this.setStoryChapter(STORY_CHAPTERS.length - 1);
+
+      // Play the 3-Act Stage Portal animation on the first completion or when Replay Animations is ON in Settings!
+      if (shouldPlayAvicennaPortalAnimation(this.progressState)) {
+        this.pos.set(seat.x + 0.14, seat.y + (seat.sitEyeHeight ?? 1.02) + 0.28, seat.z);
+        this.yaw = this.targetYaw = seat.yaw;
+        this.pitch = this.targetPitch = 0.04;
+
+        this.portalPhase = 'opening';
+        this.portalSeqTime = 0;
+        this.portalStartMs = performance.now();
+        this.portalLightIntensity = 5.5;
+        this.avicennaDimFactor = 0.72;
+        if (this.portalRig) {
+          this.portalRig.root.visible = true;
+          this.portalRig.root.scale.setScalar(0.45);
+          this.portalRig.vortexMat.uniforms.uOpen.value = 0.65;
+        }
+        if (this.storyGuideGroup) {
+          this.storyGuideGroup.visible = false;
+        }
+
+        this.updateZoneCulling(true);
+        this.callbacks.onSeatChange?.(seat);
+        this.callbacks.onPortalPhaseChange?.('opening');
+        return;
+      }
+
+      // Already completed once & Replay is OFF -> show ready link panel immediately without replaying the vortex cutscene!
+      this.pos.set(seat.x + 0.14, seat.y + (seat.sitEyeHeight ?? 1.02) + 0.18, seat.z);
+      this.yaw = this.targetYaw = seat.yaw;
+      this.pitch = this.targetPitch = 0.02;
+      this.portalPhase = 'ready';
       this.updateZoneCulling(true);
       this.callbacks.onSeatChange?.(seat);
-      this.callbacks.onPortalPhaseChange?.('opening');
+      this.callbacks.onPortalPhaseChange?.('ready');
       return;
     }
 
-    if (seat.triggersSadraMission && canTriggerSadraEasterEgg(this.progressState)) {
-      // Secret 100-Point Easter Egg Unlocked (or score-gating disabled) -> Run 7-Act Sadra Briefing from THIS exact chair!
+    if (seat.triggersSadraMission && shouldPlaySadraCutscene(this.progressState)) {
+      // Secret 100-Point Easter Egg Unlocked (first run OR Replay Animations enabled in Settings) -> Run 7-Act Sadra Briefing!
       this.startSadraMission(seat);
       this.callbacks.onSeatChange?.(seat);
       this.callbacks.onPortalPhaseChange?.('idle');
@@ -2117,18 +2289,171 @@ export class SchoolSceneController {
     return bestSeat;
   }
 
+  public equipBuffetSnack(itemId: BuffetItemId): void {
+    this.buffetVendor?.triggerGreetingWave();
+    this.snackController?.equip(itemId);
+  }
+
+  public eatHeldSnack(): void {
+    this.snackController?.takeBite();
+  }
+
+  public discardHeldSnack(): void {
+    this.snackController?.clear();
+  }
+
+  public startMiniGame(mode: 'football' | 'basketball'): boolean {
+    if (!this.miniGameController) return false;
+    if (!canPlayFunActivities(this.progressState)) {
+      return false;
+    }
+    if (this.seatedSeat) {
+      this.standUp();
+    }
+    this.mode = 'walk';
+    this.autoTarget = null;
+    this.vel.set(0, 0, 0);
+    this.jumpOffsetY = 0;
+    this.jumpVelY = 0;
+    this.currentGroundY = 0;
+    const pose = this.miniGameController.start(mode);
+    this.pos.set(pose.x, pose.y, pose.z);
+    this.yaw = this.targetYaw = pose.yaw;
+    this.pitch = this.targetPitch = pose.pitch;
+    this.camera.position.copy(this.pos);
+    this.camera.rotation.order = 'YXZ';
+    this.camera.rotation.y = this.yaw;
+    this.camera.rotation.x = this.pitch;
+    this.camera.rotation.z = 0;
+    this.camera.updateMatrixWorld();
+    this.updateZoneCulling(true);
+    return true;
+  }
+
+  public exitMiniGame(): void {
+    if (!this.miniGameController || this.miniGameController.getMode() === 'none') return;
+    this.miniGameController.stop();
+    this.pitch = this.targetPitch = 0;
+  }
+
+  public nudgeMiniGameAim(delta: number): void {
+    this.miniGameController?.nudgeAim(delta);
+  }
+
+  public setMiniGameAimAndPower(aim: number, power: number): void {
+    this.miniGameController?.setAim(aim);
+    this.miniGameController?.setPower(power);
+  }
+
+  public shootMiniGame(): void {
+    this.miniGameController?.shoot();
+  }
+
+  public isNightTime(): boolean {
+    return isNightLightingMode(this.currentLightMode);
+  }
+
+  public triggerFireworksSurprise(): boolean {
+    if (!this.legendSurprises || !canPlayFunActivities(this.progressState)) return false;
+    if (!this.isNightTime()) {
+      this.callbacks.onFireworksBlockedDaytime?.();
+      return false;
+    }
+    this.legendSurprises.triggerFireworksShow();
+    this.callbacks.onEasterEggTriggered?.('fireworks', true);
+    return true;
+  }
+
+  public toggleJetpackSurprise(): boolean {
+    if (!this.legendSurprises || !canPlayFunActivities(this.progressState)) return false;
+    // High jump is a permanent passive ability once Legend trophy is earned.
+    const active = this.legendSurprises.setJetpackActive(true, true);
+    this.callbacks.onEasterEggTriggered?.('jetpack', active);
+    return active;
+  }
+
+  public sitOnSampleSeat(kind: 'avicenna' | 'sadra'): boolean {
+    for (const reg of this.seatRegistries) {
+      const found = reg.seats.find((s) =>
+        kind === 'avicenna' ? Boolean(s.triggersPortal) : Boolean(s.triggersSadraMission)
+      );
+      if (found) {
+        this.sitOnSeat(found);
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private raycastCourtyardActivity(
+    clientX: number,
+    clientY: number
+  ): 'buffet' | 'football' | 'basketball' | 'fireworks' | null {
+    // Completely non-interactive & invisible surprise until `اسطوره نمایشگاه` is earned!
+    if (!this.exteriorCampusGroup?.visible || !canPlayFunActivities(this.progressState)) return null;
+    const targets: THREE.Object3D[] = [];
+    if (this.buffetHitboxMesh) targets.push(this.buffetHitboxMesh);
+    if (this.miniGameController) {
+      targets.push(
+        this.miniGameController.footballStarterHitbox,
+        this.miniGameController.basketballStarterHitbox
+      );
+    }
+    if (this.legendSurprises && this.isNightTime()) {
+      targets.push(this.legendSurprises.fireworksHitbox);
+    }
+    if (targets.length === 0) return null;
+
+    const rect = this.container.getBoundingClientRect();
+    this.pointerNDC.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+    this.pointerNDC.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+    this.camera.updateMatrixWorld();
+    this.raycaster.setFromCamera(this.pointerNDC, this.camera);
+
+    const hits = this.raycaster.intersectObjects(targets, false);
+    if (hits.length === 0 || hits[0].distance > 18) return null;
+    const hitObj = hits[0].object;
+    if (hitObj === this.buffetHitboxMesh) return 'buffet';
+    if (hitObj === this.miniGameController?.footballStarterHitbox) return 'football';
+    if (hitObj === this.miniGameController?.basketballStarterHitbox) return 'basketball';
+    if (hitObj === this.legendSurprises?.fireworksHitbox) return 'fireworks';
+    return null;
+  }
+
+  private tryInteractCourtyardActivity(clientX: number, clientY: number): boolean {
+    const activity = this.raycastCourtyardActivity(clientX, clientY);
+    if (!activity) return false;
+    if (activity === 'buffet') {
+      this.buffetVendor?.triggerGreetingWave();
+      this.callbacks.onOpenBuffet?.();
+      return true;
+    }
+    if (activity === 'fireworks') {
+      this.triggerFireworksSurprise();
+      return true;
+    }
+    this.startMiniGame(activity);
+    return true;
+  }
+
   private checkPointerHover(clientX: number, clientY: number): void {
     const project = this.raycastBoothAtPointer(clientX, clientY);
     const nextId = project?.id ?? null;
-    const seatHit = !nextId && this.mode === 'walk' ? Boolean(this.raycastSeatAtPointer(clientX, clientY)) : false;
+    const activityHit =
+      !nextId && this.mode === 'walk' ? Boolean(this.raycastCourtyardActivity(clientX, clientY)) : false;
+    const seatHit =
+      !nextId && !activityHit && this.mode === 'walk'
+        ? Boolean(this.raycastSeatAtPointer(clientX, clientY))
+        : false;
 
     if (nextId !== this.hoveredProjectId) {
       this.hoveredProjectId = nextId;
       this.callbacks.onProjectHover?.(project);
     }
-    if (seatHit !== this.hoveringSeat || Boolean(nextId)) {
-      this.hoveringSeat = seatHit;
-      this.container.style.cursor = nextId || seatHit ? 'pointer' : '';
+    const interactive = Boolean(nextId) || activityHit || seatHit;
+    if (interactive !== this.hoveringSeat) {
+      this.hoveringSeat = interactive;
+      this.container.style.cursor = interactive ? 'pointer' : '';
     }
   }
 
@@ -2302,7 +2627,7 @@ export class SchoolSceneController {
       sd.southLeaf.position.z = sd.southClosedZ + sd.maxSlide * this.basementSlideProgress;
     }
 
-    // 3ab. Bi-Directional Executive Sadra Conference Hall Door (ALWAYS opens freely with ZERO lock messages; swings open during squad knock & entry!)
+    // 3ab. Bi-Directional Executive Sadra Conference Hall Door (ALWAYS opens freely; swings 100% wide open BEFORE squad enters so first VRM never clips!)
     if (this.sadraDoor && this.sadraDoorPortalGroup.visible) {
       const distSadra = Math.hypot(
         this.pos.x - this.sadraDoor.centerX,
@@ -2310,17 +2635,17 @@ export class SchoolSceneController {
       );
       const nearBasementLevel = this.currentGroundY < -0.5;
       const squadDoorOpen =
-        (this.sadraMissionPhase === 'knocking' && this.sadraActTime >= 1.55) ||
-        (this.sadraMissionPhase === 'entering' && this.sadraActTime < 3.4);
+        (this.sadraMissionPhase === 'knocking' && this.sadraActTime >= 1.2) ||
+        (this.sadraMissionPhase === 'entering' && this.sadraActTime < 4.6);
       const approachSign = squadDoorOpen ? -1 : this.pos.z >= this.sadraDoor.centerZ ? -1 : 1;
       const step = computeBidirectionalDoorStep(
         this.sadraDoorAngle,
         this.sadraDoorLockedDir,
         squadDoorOpen || (this.mode === 'walk' && nearBasementLevel),
-        squadDoorOpen ? 0.5 : distSadra,
+        squadDoorOpen ? 0.25 : distSadra,
         approachSign,
         2.85,
-        1.42,
+        squadDoorOpen ? 1.66 : 1.42,
         dt
       );
       this.sadraDoorAngle = step.angle;
@@ -2424,8 +2749,49 @@ export class SchoolSceneController {
     const sadraShake = this.updateSadraMission(cutsceneDt);
     cameraRoll += sadraShake.roll;
 
+    // 4c. Update Boys' Courtyard Donut Buffet Rolling Shutter, VRM Vendor, 1st-person 3D Snack, Sports & Legend Surprises
+    const funUnlocked = canPlayFunActivities(this.progressState);
+    if (this.buffetShutterPivot && this.exteriorCampusGroup?.visible) {
+      this.buffetShutterOpen = expDamp(this.buffetShutterOpen, funUnlocked ? 1 : 0, 5.2, dt);
+      this.buffetShutterPivot.scale.y = Math.max(0.06, 1 - this.buffetShutterOpen * 0.94);
+    }
+    if (this.buffetVendor && this.exteriorCampusGroup?.visible && funUnlocked) {
+      this.buffetVendor.update(dt, this.elapsed, this.pos.x, this.pos.z);
+    }
+    if (this.legendSurprises && this.exteriorCampusGroup?.visible) {
+      this.legendSurprises.update(Math.min(cutsceneDt, 0.16), this.elapsed);
+    }
+    const activeMiniGame = Boolean(this.miniGameController && this.miniGameController.getMode() !== 'none');
+    if (this.snackController) {
+      this.snackController.setSuppressed(
+        activeMiniGame || Boolean(this.seatedSeat) || this.sadraMissionPhase !== 'idle'
+      );
+      this.snackController.update(Math.min(cutsceneDt, 0.16), this.elapsed);
+    }
+    if (this.miniGameController && this.exteriorCampusGroup?.visible) {
+      let steer = 0;
+      if (activeMiniGame) {
+        if (this.keys['KeyD'] || this.keys['ArrowRight']) steer += 1;
+        if (this.keys['KeyA'] || this.keys['ArrowLeft']) steer -= 1;
+      }
+      // Sub-step real-time ball physics cleanly (<= 25ms per step) so shots feel identical on 60fps GPUs & low-FPS devices!
+      let rem = Math.min(cutsceneDt, 0.25);
+      while (rem > 0.0001) {
+        const step = Math.min(rem, 0.025);
+        this.miniGameController.update(step, this.elapsed, steer);
+        rem -= step;
+      }
+    }
+
     if (this.mode === 'walk') {
-      if (this.seatedSeat) {
+      if (activeMiniGame && this.miniGameController) {
+        const pose = this.miniGameController.getCameraPose();
+        this.pos.x = expDamp(this.pos.x, pose.x, 10, dt);
+        this.pos.y = expDamp(this.pos.y, pose.y, 10, dt);
+        this.pos.z = expDamp(this.pos.z, pose.z, 10, dt);
+        this.yaw = expDamp(this.yaw, pose.yaw, 10, dt);
+        this.pitch = expDamp(this.pitch, pose.pitch, 10, dt);
+      } else if (this.seatedSeat) {
         const seat = this.seatedSeat;
         if (seat.triggersPortal && this.portalPhase === 'opening') {
           // Act 1: Settle into the velvet chair while watching the 3D portal erupt open on stage!
@@ -2532,11 +2898,23 @@ export class SchoolSceneController {
         this.pos.z = resolved.z;
         this.currentGroundY = resolved.groundY;
 
+        if (this.jumpOffsetY > 0 || this.jumpVelY > 0) {
+          this.jumpVelY -= 6.2 * dt;
+          this.jumpOffsetY += this.jumpVelY * dt;
+          if (this.jumpOffsetY <= 0) {
+            this.jumpOffsetY = 0;
+            this.jumpVelY = 0;
+          }
+        }
         const speedNow = Math.hypot(this.vel.x, this.vel.z);
         const bob =
-          speedNow > 0.25 ? Math.sin(this.elapsed * 9.5) * 0.03 * Math.min(1, speedNow / 4) : 0;
-        const targetY = this.currentGroundY + PLAYER_EYE_HEIGHT + bob;
-        this.pos.y = expDamp(this.pos.y, targetY, 12, dt);
+          this.jumpOffsetY > 0.02
+            ? 0
+            : speedNow > 0.25
+              ? Math.sin(this.elapsed * 9.5) * 0.03 * Math.min(1, speedNow / 4)
+              : 0;
+        const targetY = this.currentGroundY + PLAYER_EYE_HEIGHT + bob + this.jumpOffsetY;
+        this.pos.y = this.jumpOffsetY > 0.02 ? targetY : expDamp(this.pos.y, targetY, 12, dt);
       }
 
       this.camera.position.copy(this.pos);
@@ -2681,6 +3059,9 @@ export class SchoolSceneController {
     }
     this.exhibitionTextures.forEach((tex) => tex.dispose());
     this.sadraBriefingRig?.projectorScreen.dispose();
+    this.buffetVendor?.dispose();
+    this.snackController?.dispose();
+    this.legendSurprises?.dispose();
     this.envTexture?.dispose();
     if (this.renderer) {
       this.renderer.dispose();

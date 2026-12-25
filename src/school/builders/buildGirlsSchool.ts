@@ -257,14 +257,14 @@ export function buildGirlsSchool(
     group.add(wb);
   });
 
-  // Twin Sloped Terracotta Window Awnings flanking Central Entrance (Photos 958, 961, 963!)
+  // Sleek Wall-Hugging Terracotta Window Drip-Ledges flanking Central Entrance (flush to wall, ZERO tree clipping!)
   [
     [-49.5, 4.4],
-    [-34.6, 6.6],
+    [-34.6, 6.2],
   ].forEach(([ax, aw]) => {
-    const awning = new THREE.Mesh(new THREE.BoxGeometry(aw, 0.12, 0.72), terracottaAwningMat);
-    awning.position.set(ax, 4.18, -26.78);
-    awning.rotation.x = 0.24;
+    const awning = new THREE.Mesh(new THREE.BoxGeometry(aw, 0.1, 0.24), terracottaAwningMat);
+    awning.position.set(ax, 4.18, -26.98);
+    awning.rotation.x = 0.16;
     awning.castShadow = true;
     group.add(awning);
   });
@@ -440,14 +440,13 @@ export function buildGirlsSchool(
       curbBlocks.push([startX + (i + 0.5) * segLen, z, i % 2 === 0]);
     }
     const bedW = endX - startX;
-    const soil = new THREE.Mesh(new THREE.BoxGeometry(bedW, 0.1, 0.72), M.soil);
-    soil.position.set((startX + endX) / 2, 0.05, z - 0.36);
+    const soil = new THREE.Mesh(new THREE.BoxGeometry(bedW, 0.1, 0.9), M.soil);
+    soil.position.set((startX + endX) / 2, 0.05, z - 0.45);
     group.add(soil);
   };
-  // East bed sits snugly against North building wall (Z = -26.38) and stops at X = -30.2 -> 100% clear doorway walk-out!
-  collectCurbRow(-37.2, -30.2, -26.38);
-  // West bed (West of West stairs — Photo 963!)
-  collectCurbRow(-63.8, -50.2, -26.38);
+  // East & West beds sit cleanly at Z = -26.42 (clear of both Copy-Shop walkway Z=-25.85 AND North facade Z=-27.5!)
+  collectCurbRow(-37.2, -30.2, -26.42);
+  collectCurbRow(-63.8, -50.2, -26.42);
 
   const curbInst = new THREE.InstancedMesh(
     new THREE.BoxGeometry(0.8, 0.22, 0.22),
@@ -1222,15 +1221,15 @@ export function buildGirlsSchool(
     group.add(pg);
   };
 
-  // Signature Cypress & Sour-Orange Trees cleanly inside North-East Purple-Curb Bed (X: -37.2..-30.2 -> 100% clear of doorway!)
-  addSlenderCypress(-33.4, -26.72, 7.8);
-  addCourtyardTree(-31.2, -26.72, 0.72, leafOrangeMat, 0, 0.28);
-  addCourtyardTree(-35.8, -26.72, 0.78, leafGreenMat, 0, 0.3);
+  // Signature Cypress & Sour-Orange Trees cleanly inside North-East Purple-Curb Bed (clear of facade & Copy-Shop exit!)
+  addSlenderCypress(-34.8, -26.46, 5.8);
+  addCourtyardTree(-31.4, -26.46, 0.64, leafOrangeMat, 0, 0.44);
+  addCourtyardTree(-36.4, -26.46, 0.68, leafGreenMat, 0, 0.44);
 
-  // Trees in North-West Purple-Curb Bed (clear of LED column & mini goal!)
-  addCourtyardTree(-51.4, -26.72, 0.82, leafGreenMat, 0, 0.35);
-  addCourtyardTree(-55.6, -26.72, 0.86, leafOrangeMat, 0, 0.35);
-  addCourtyardTree(-62.2, -26.72, 0.94, leafAutumnMat, 0.35, 0.35);
+  // Trees in North-West Purple-Curb Bed (clear of wall, LED column & mini goal!)
+  addCourtyardTree(-51.6, -26.46, 0.72, leafGreenMat, 0, 0.44);
+  addCourtyardTree(-56.2, -26.46, 0.76, leafOrangeMat, 0, 0.44);
+  addCourtyardTree(-62.2, -26.46, 0.8, leafAutumnMat, 0.35, 0.44);
 
   // Iconic Tall Shiraz Date Palms & Golden Autumn Plane Trees rising behind West Wall (X = -66.5 — Photos 967-969!)
   addShirazDatePalm(-66.8, -14.0, 9.6);

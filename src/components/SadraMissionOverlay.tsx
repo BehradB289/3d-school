@@ -2,7 +2,6 @@ import React from 'react';
 import {
   ChevronLeft,
   Crosshair,
-  FolderOpen,
   Radio,
   Rocket,
   RotateCcw,
@@ -260,7 +259,7 @@ export const SadraMissionOverlay: React.FC<SadraMissionOverlayProps> = ({
                   onClick={onNextBeat}
                   className="px-3.5 py-1.5 rounded-xl bg-sky-400 hover:bg-sky-300 text-slate-950 text-xs font-extrabold flex items-center gap-1 cursor-pointer"
                 >
-                  <span>ادامه</span>
+                  <span>بعدی</span>
                   <ChevronLeft className="w-4 h-4" aria-hidden="true" />
                 </button>
               </div>
@@ -359,16 +358,6 @@ export const SadraMissionOverlay: React.FC<SadraMissionOverlayProps> = ({
                 تبریک! سرور نمایشگاه جعلی که به نام مدرسه ما فعالیت می‌کرد با موفقیت کامل از کار افتاد و اعتبار نمایشگاه اصلی مجتمع آموزشی علوم پزشکی شیراز حفظ شد. شما اکنون یک{' '}
                 <strong className="text-amber-300">اسطوره</strong> نامیده می‌شوید!
               </p>
-            </div>
-
-            <div className="rounded-xl bg-white/6 border border-white/12 px-3.5 py-2.5 text-[11px] text-slate-300 flex items-center justify-between gap-2">
-              <span className="flex items-center gap-1.5 text-sky-200 font-bold">
-                <FolderOpen className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                <span>مسیر مدل‌های VRM کاراکترها:</span>
-              </span>
-              <code dir="ltr" className="text-amber-200 font-mono text-[10px]">
-                public/vrm/
-              </code>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">

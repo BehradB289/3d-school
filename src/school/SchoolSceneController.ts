@@ -439,9 +439,9 @@ export class SchoolSceneController {
         this.lastPointerX = e.clientX;
         this.lastPointerY = e.clientY;
 
-        // Lock camera during Sadra Warzone cinematic briefing or active courtyard mini-games!
+        // Lock camera during Sadra Warzone cinematic briefing (except free look during launch!) or active courtyard mini-games!
         if (
-          this.sadraMissionPhase !== 'idle' ||
+          (this.sadraMissionPhase !== 'idle' && this.sadraMissionPhase !== 'launching') ||
           (this.miniGameController && this.miniGameController.getMode() !== 'none')
         ) {
           return;
@@ -449,7 +449,9 @@ export class SchoolSceneController {
 
         if (this.mode === 'walk') {
           this.targetYaw -= dx * 0.0042;
-          this.targetPitch = Math.max(-0.62, Math.min(0.68, this.targetPitch - dy * 0.0036));
+          const minPitch = this.sadraMissionPhase === 'launching' ? -0.85 : -0.62;
+          const maxPitch = this.sadraMissionPhase === 'launching' ? 0.95 : 0.68;
+          this.targetPitch = Math.max(minPitch, Math.min(maxPitch, this.targetPitch - dy * 0.0036));
         } else {
           this.targetOrbitTheta -= dx * 0.006;
           this.targetOrbitPhi = Math.max(0.28, Math.min(1.42, this.targetOrbitPhi - dy * 0.005));
@@ -1767,6 +1769,9 @@ export class SchoolSceneController {
     this.sadraMissionPhase = 'launching';
     this.sadraActTime = 0;
     this.sadraLaunchElapsed = 0;
+    // Sync free-look targets to the current cinematic angle so launch never snaps the camera
+    this.targetYaw = this.yaw;
+    this.targetPitch = this.pitch;
     sadraAudio.playMissileStrike();
     this.emitSadraMissionSnapshot(true);
   }
@@ -1872,7 +1877,7 @@ export class SchoolSceneController {
       let allPositioned = true;
       for (let i = 0; i < rig.actorSquad.actors.length; i++) {
         const actor = rig.actorSquad.actors[i];
-        const maxWp = actor.config.id === 'commander' ? 2 : undefined;
+        const maxWp = actor.config.id === 'commander' ? actor.switchWaypointIndex : undefined;
         const done = actor.stepWalkToWaypoint(this.sadraActTime, dt, this.elapsed, maxWp);
         if (!done) allPositioned = false;
       }
@@ -1930,11 +1935,11 @@ export class SchoolSceneController {
         }
       }
 
-      // Look briefly toward Commander at light switch, then sweep smoothly onto the glowing whiteboard!
+      // Look briefly toward Commander at the West-side wall light switch, then sweep smoothly onto the glowing whiteboard!
       if (!projBooted) {
-        desiredLookX = -15.45;
-        desiredLookY = -1.4 + 1.35;
-        desiredLookZ = -37.8;
+        desiredLookX = -17.65;
+        desiredLookY = -1.4 + 1.25;
+        desiredLookZ = -37.25;
       }
 
       if (this.sadraActTime >= 2.8) {
@@ -1965,10 +1970,6 @@ export class SchoolSceneController {
           desiredLookX = desiredLookX * 0.78 + actor.container.position.x * 0.22;
           desiredLookZ = desiredLookZ * 0.78 + actor.container.position.z * 0.22;
         }
-      }
-
-      if (beat && this.sadraBeatElapsed >= beat.durationSec) {
-        this.advanceSadraDialogue();
       }
     } else if (this.sadraMissionPhase === 'launch_ready') {
       // ACT 5: Crimson alert! 3D red missile launch console rises smoothly out of the conference table right in front of the player!
@@ -2817,20 +2818,26 @@ export class SchoolSceneController {
           this.camera.fov = 52 + accel * 48;
           this.camera.updateProjectionMatrix();
         } else if (seat.triggersSadraMission && this.sadraMissionPhase !== 'idle' && this.sadraBriefingRig) {
-          // Locked Cinematic Camera from the EXACT Sadra Chair the user chose!
-          // Smoothly pans between the entrance door (knocking), light switch (lights_out), speaking VRM agents, whiteboard & 3D red button!
-          const dx = this.sadraLookTarget.x - this.sadraCameraTargetPos.x;
-          const dz = this.sadraLookTarget.z - this.sadraCameraTargetPos.z;
-          const dy = this.sadraLookTarget.y - this.sadraCameraTargetPos.y;
-          const distXZ = Math.max(0.1, Math.hypot(dx, dz));
-          const desiredYaw = Math.atan2(-dx, -dz);
-          const desiredPitch = Math.max(-0.55, Math.min(0.45, Math.atan2(dy, distXZ)));
+          if (this.sadraMissionPhase === 'launching') {
+            // Free 360° head look during missile launch while staying seated with impact shake!
+            this.yaw = expDamp(this.yaw, this.targetYaw, 14, dt);
+            this.pitch = expDamp(this.pitch, this.targetPitch, 14, dt);
+          } else {
+            // Locked Cinematic Camera from the EXACT Sadra Chair the user chose!
+            // Smoothly pans between the entrance door (knocking), light switch (lights_out), speaking VRM agents, whiteboard & 3D red button!
+            const dx = this.sadraLookTarget.x - this.sadraCameraTargetPos.x;
+            const dz = this.sadraLookTarget.z - this.sadraCameraTargetPos.z;
+            const dy = this.sadraLookTarget.y - this.sadraCameraTargetPos.y;
+            const distXZ = Math.max(0.1, Math.hypot(dx, dz));
+            const desiredYaw = Math.atan2(-dx, -dz);
+            const desiredPitch = Math.max(-0.55, Math.min(0.45, Math.atan2(dy, distXZ)));
 
-          let dYaw = desiredYaw - this.yaw;
-          while (dYaw > Math.PI) dYaw -= Math.PI * 2;
-          while (dYaw < -Math.PI) dYaw += Math.PI * 2;
-          this.yaw = expDamp(this.yaw, this.yaw + dYaw, 6.5, dt);
-          this.pitch = expDamp(this.pitch, desiredPitch, 6.5, dt);
+            let dYaw = desiredYaw - this.yaw;
+            while (dYaw > Math.PI) dYaw -= Math.PI * 2;
+            while (dYaw < -Math.PI) dYaw += Math.PI * 2;
+            this.yaw = expDamp(this.yaw, this.yaw + dYaw, 6.5, dt);
+            this.pitch = expDamp(this.pitch, desiredPitch, 6.5, dt);
+          }
 
           this.pos.x = expDamp(this.pos.x, this.sadraCameraTargetPos.x + sadraShake.shakeX, 8, dt);
           this.pos.y = expDamp(this.pos.y, this.sadraCameraTargetPos.y + sadraShake.shakeY, 8, dt);

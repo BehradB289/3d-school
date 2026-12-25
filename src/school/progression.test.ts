@@ -329,6 +329,70 @@ test('computeBriefingLayoutForSeat cleanly supports West head, North side, and S
   }
 });
 
+test('Sadra Commander steps clear of open door leaf onto handle side so all squad members pass freely', () => {
+  const sampleSeat: SeatPoint = {
+    id: 101,
+    row: 0,
+    col: 0,
+    side: 'north',
+    x: -27.78,
+    y: -1.4,
+    z: -40.88,
+    aisleX: -28.4,
+    aisleZ: -40.88,
+    yaw: -Math.PI / 2,
+    triggersSadraMission: true,
+  };
+  const layout = computeBriefingLayoutForSeat(sampleSeat);
+  const commander = layout.stationsById.commander;
+  assert.ok(commander && commander.switchWaypointIndex !== undefined);
+
+  const [sx, sz] = commander.waypoints[commander.switchWaypointIndex];
+  const distToSeg = (px: number, pz: number, ax: number, az: number, bx: number, bz: number) => {
+    const vx = bx - ax;
+    const vz = bz - az;
+    const lenSq = vx * vx + vz * vz;
+    const t = lenSq < 1e-6 ? 0 : Math.max(0, Math.min(1, ((px - ax) * vx + (pz - az) * vz) / lenSq));
+    return Math.hypot(px - (ax + vx * t), pz - (az + vz * t));
+  };
+
+  // Must stand well clear of the East-hinged open door leaf (-15.58,-36.85 -> -15.47,-38.09)
+  assert.ok(
+    distToSeg(sx, sz, -15.58, -36.85, -15.47, -38.09) > 1.5,
+    `Commander switch pos (${sx}, ${sz}) is too close to the open door leaf`
+  );
+  // Must stand clear of the doorway center (-16.20, -37.38)
+  assert.ok(
+    Math.hypot(sx - -16.2, sz - -37.38) > 1.2,
+    `Commander switch pos (${sx}, ${sz}) blocks doorway center`
+  );
+  // Must NOT block any seated agent walking from inside doorway to their chair
+  for (const [id, st] of Object.entries(layout.stationsById)) {
+    if (id === 'commander') continue;
+    for (let i = 1; i < st.waypoints.length - 1; i++) {
+      const [ax, az] = st.waypoints[i];
+      const [bx, bz] = st.waypoints[i + 1];
+      const d = distToSeg(sx, sz, ax, az, bx, bz);
+      assert.ok(
+        d >= 0.75,
+        `Commander switch pos (${sx}, ${sz}) obstructs ${id} segment (${ax},${az})->(${bx},${bz}), dist=${d.toFixed(2)}`
+      );
+    }
+  }
+  // Commander's return path from switch to standing position must stay clear of conference table (X: -28.5..-16.9, Z: -41.5..-39.3)
+  for (let i = commander.switchWaypointIndex; i < commander.waypoints.length - 1; i++) {
+    const [ax, az] = commander.waypoints[i];
+    const [bx, bz] = commander.waypoints[i + 1];
+    for (let s = 0; s <= 10; s++) {
+      const t = s / 10;
+      const px = ax + (bx - ax) * t;
+      const pz = az + (bz - az) * t;
+      const insideTable = px > -28.5 && px < -16.9 && pz > -41.5 && pz < -39.3;
+      assert.equal(insideTable, false, `Commander return path clips table at (${px.toFixed(2)}, ${pz.toFixed(2)})`);
+    }
+  }
+});
+
 function pointToAabbDist(
   px: number,
   pz: number,

@@ -346,61 +346,92 @@ export function buildBasementCentral(
   const extRun = (extEndX - extStartX) / extSteps;
   const extDrop = 1.4 / extSteps;
 
+  // Solid top apron riser sealing X = -13.55 edge from Y = 0.0 down into first step (ZERO see-through slit!)
+  const extTopSeal = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.32, EXT_W + 0.02), stoneRiserMat);
+  extTopSeal.position.set(extStartX - 0.04, -0.14, EXT_Z_MID);
+  exteriorStairsGroup.add(extTopSeal);
+
   for (let s = 0; s < extSteps; s++) {
     const stepTopY = -(s + 1) * extDrop;
     const sx = extStartX + (s + 0.5) * extRun;
-    const riserH = Math.max(0.14, stepTopY - FLOOR_Y);
-    const riser = new THREE.Mesh(new THREE.BoxGeometry(extRun + 0.015, riserH, EXT_W), stoneRiserMat);
-    riser.position.set(sx, FLOOR_Y + riserH / 2, EXT_Z_MID);
+    const riserH = Math.max(0.18, stepTopY - FLOOR_Y + 0.04);
+    const riser = new THREE.Mesh(new THREE.BoxGeometry(extRun + 0.06, riserH, EXT_W + 0.02), stoneRiserMat);
+    riser.position.set(sx - 0.015, FLOOR_Y + riserH / 2, EXT_Z_MID);
     riser.receiveShadow = true;
     exteriorStairsGroup.add(riser);
 
-    const tread = new THREE.Mesh(new THREE.BoxGeometry(extRun + 0.022, 0.026, EXT_W - 0.02), stairTurfMat);
-    tread.position.set(sx, stepTopY - 0.013, EXT_Z_MID);
+    const tread = new THREE.Mesh(new THREE.BoxGeometry(extRun + 0.03, 0.028, EXT_W - 0.02), stairTurfMat);
+    tread.position.set(sx, stepTopY - 0.014, EXT_Z_MID);
     tread.receiveShadow = true;
     exteriorStairsGroup.add(tread);
     walkableMeshes.push(tread);
   }
 
   // Bottom exterior tiled landing directly in front of the automatic glass sliding doors (X: -11.10..-10.50)
-  const extLanding = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.08, EXT_W + 0.04), marbleFloorMat);
+  const extLanding = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.08, EXT_W + 0.04), marbleFloorMat);
   extLanding.position.set(-10.8, FLOOR_Y - 0.04, EXT_Z_MID);
   extLanding.receiveShadow = true;
   exteriorStairsGroup.add(extLanding);
   walkableMeshes.push(extLanding);
 
-  // Exterior stairwell white ceramic retaining walls + stone coping caps + black steel handrails
+  // Exterior stairwell white ceramic retaining walls + stone coping caps + CLEAN non-clipping guardrails & wall-mounted handrails!
   [EXT_Z_MIN - 0.07, EXT_Z_MAX + 0.07].forEach((wz, idx) => {
-    const wall = new THREE.Mesh(new THREE.BoxGeometry(3.15, 1.56, 0.14), corrTileWallMat);
-    wall.position.set(-12.02, FLOOR_Y + 0.78, wz);
+    const wall = new THREE.Mesh(new THREE.BoxGeometry(3.08, 1.56, 0.14), corrTileWallMat);
+    wall.position.set(-12.06, FLOOR_Y + 0.78, wz);
     wall.castShadow = true;
     wall.receiveShadow = true;
     exteriorStairsGroup.add(wall);
 
-    const cap = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.09, 0.22), M.stoneCurb);
-    cap.position.set(-12.02, 0.12, wz);
+    const cap = new THREE.Mesh(new THREE.BoxGeometry(3.14, 0.09, 0.22), M.stoneCurb);
+    cap.position.set(-12.06, 0.12, wz);
     exteriorStairsGroup.add(cap);
 
-    const rx = idx === 0 ? EXT_Z_MIN + 0.07 : EXT_Z_MAX - 0.07;
+    // Top horizontal perimeter guardrail mounted cleanly ON TOP of the stone coping (never pokes through walls!)
     exteriorStairsGroup.add(
       createRailSegment(
-        new THREE.Vector3(-13.5, 0.88, rx),
-        new THREE.Vector3(-11.05, FLOOR_Y + 0.88, rx),
+        new THREE.Vector3(-13.52, 0.96, wz),
+        new THREE.Vector3(-10.62, 0.96, wz),
         0.024,
         blackAlumMat
       )
     );
-    [-13.45, -12.25, -11.1].forEach((px, pIdx) => {
-      const py = pIdx === 0 ? 0.0 : pIdx === 1 ? -0.7 : FLOOR_Y;
-      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.9, 8), blackAlumMat);
-      post.position.set(px, py + 0.45, rx);
+    exteriorStairsGroup.add(
+      createRailSegment(
+        new THREE.Vector3(-13.52, 0.56, wz),
+        new THREE.Vector3(-10.62, 0.56, wz),
+        0.016,
+        blackAlumMat
+      )
+    );
+    [-13.5, -12.06, -10.64].forEach((px) => {
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.82, 8), blackAlumMat);
+      post.position.set(px, 0.165 + 0.41, wz);
       exteriorStairsGroup.add(post);
+    });
+
+    // Sleek wall-mounted inner descending handrail bolted to the interior face of the ceramic retaining wall
+    const innerZ = idx === 0 ? EXT_Z_MIN + 0.065 : EXT_Z_MAX - 0.065;
+    const bracketDir = idx === 0 ? -1 : 1;
+    exteriorStairsGroup.add(
+      createRailSegment(
+        new THREE.Vector3(-13.45, -0.05, innerZ),
+        new THREE.Vector3(-11.08, FLOOR_Y + 0.78, innerZ),
+        0.02,
+        blackAlumMat
+      )
+    );
+    [-13.25, -12.25, -11.25].forEach((bx) => {
+      const t = (bx - -13.45) / (-11.08 - -13.45);
+      const by = -0.05 + t * (FLOOR_Y + 0.78 - -0.05);
+      const brk = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.03, 0.08), blackAlumMat);
+      brk.position.set(bx, by, innerZ + bracketDir * 0.035);
+      exteriorStairsGroup.add(brk);
     });
   });
 
-  // Official Blue-Silver Overhead Plaque above Exterior Basement Entrance (`حوزه مرکزی`)
+  // Official Overhead Plaque above Exterior Basement Entrance (`حوزه مرکزی`) — cleanly sized & elevated so ZERO wall clipping!
   const extPlaque = new THREE.Mesh(
-    new THREE.BoxGeometry(0.12, 0.78, 2.55),
+    new THREE.BoxGeometry(0.12, 0.74, 2.16),
     [
       M.darkMetal,
       new THREE.MeshStandardMaterial({ color: 0xffffff, map: T.basementSign, roughness: 0.42 }),
@@ -410,13 +441,8 @@ export function buildBasementCentral(
       M.darkMetal,
     ]
   );
-  extPlaque.position.set(-10.56, 1.48, EXT_Z_MID);
+  extPlaque.position.set(-10.58, 1.82, EXT_Z_MID);
   exteriorStairsGroup.add(extPlaque);
-
-  // Exterior brick lintel strip sealing the lowered basement ceiling cleanly up into mainWestUpper (Y: 1.06..1.16)
-  const extBrickLintel = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.12, EXT_W + 0.14), M.brick);
-  extBrickLintel.position.set(-10.5, 1.11, EXT_Z_MID);
-  exteriorStairsGroup.add(extBrickLintel);
 
   // =========================================================================
   // 3. ISOLATED PORTAL: AUTOMATIC BLACK-FRAMED DOUBLE GLASS SLIDING DOORS (FLUSH AT SW CORNER!)
@@ -433,9 +459,9 @@ export function buildBasementCentral(
     slidingDoorsPortalGroup.add(jamb);
   });
 
-  // Solid transom fill above black sliding door track up to basement ceiling (Y: 0.88..1.06)
-  const doorTransom = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.18, EXT_W + 0.14), espressoMat);
-  doorTransom.position.set(-10.5, CEIL_Y - 0.09, EXT_Z_MID);
+  // Seamless transom fill spanning cleanly from topTrack (+0.88) into upper brick facade (+1.44) — ZERO gap and ZERO hanging bar!
+  const doorTransom = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.56, EXT_W + 0.14), espressoMat);
+  doorTransom.position.set(-10.5, 1.16, EXT_Z_MID);
   slidingDoorsPortalGroup.add(doorTransom);
 
   const emblemMat = new THREE.MeshStandardMaterial({
@@ -538,32 +564,52 @@ export function buildBasementCentral(
   const sideDrop = 1.4 / sideSteps;
 
   [
-    { cx: -4.55, wallRailX: -5.66, innerRailX: -3.38 },
-    { cx: 1.55, wallRailX: 2.66, innerRailX: 0.38 },
-  ].forEach(({ cx, wallRailX, innerRailX }) => {
+    { cx: -4.55, wallRailX: -5.71, wallFaceX: -5.79, innerRailX: -3.38 },
+    { cx: 1.55, wallRailX: 2.71, wallFaceX: 2.79, innerRailX: 0.38 },
+  ].forEach(({ cx, wallRailX, wallFaceX, innerRailX }) => {
+    const isWest = wallRailX < -1.5;
+    // Solid vertical stone apron sealing the Lobby floor edge down solidly into the stair structure (flush below Y=1.40)
+    const topApron = new THREE.Mesh(new THREE.BoxGeometry(2.40, 0.38, 0.14), stoneRiserMat);
+    topApron.position.set(cx, 1.19, -37.2);
+    group.add(topApron);
+
     for (let s = 0; s < sideSteps; s++) {
       const yTop = 1.4 - (s + 1) * sideDrop;
       const zPos = -37.2 - (s + 0.5) * sideRun;
-      const riserH = Math.max(0.18, yTop + 0.14);
-      const riser = new THREE.Mesh(new THREE.BoxGeometry(2.38, riserH, sideRun + 0.01), stoneRiserMat);
-      riser.position.set(cx, yTop - riserH / 2 - 0.02, zPos);
+      const treadH = 0.032;
+      // Riser stops strictly at yTop - treadH (flush UNDERNEATH the turf tread) and narrows 2cm each side so zero coplanar z-fighting!
+      const riserTopY = yTop - treadH;
+      const riserH = Math.max(0.24, riserTopY - FLOOR_Y);
+      const riser = new THREE.Mesh(new THREE.BoxGeometry(2.38, riserH, sideRun + 0.04), stoneRiserMat);
+      riser.position.set(cx, FLOOR_Y + riserH / 2, zPos + 0.015);
       group.add(riser);
 
-      const tread = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.03, sideRun + 0.025), stairTurfMat);
-      tread.position.set(cx, yTop - 0.015, zPos + 0.01);
+      const tread = new THREE.Mesh(new THREE.BoxGeometry(2.44, treadH, sideRun + 0.02), stairTurfMat);
+      tread.position.set(cx, yTop - treadH / 2, zPos + 0.012);
       group.add(tread);
       walkableMeshes.push(tread);
     }
 
-    // Outer wall-mounted white steel handrail along each descending side flight
-    group.add(
-      createRailSegment(
-        new THREE.Vector3(wallRailX, 1.4 + 0.88, -37.25),
-        new THREE.Vector3(wallRailX, 0.0 + 0.88, -40.35),
-        0.028,
+    // Outer wall-mounted white steel handrail anchored cleanly with horizontal brackets & wall flange plates!
+    const railStart = new THREE.Vector3(wallRailX, 1.4 + 0.88, -37.26);
+    const railEnd = new THREE.Vector3(wallRailX, 0.0 + 0.88, -40.34);
+    group.add(createRailSegment(railStart, railEnd, 0.028, whiteRailMat));
+    [0.05, 0.35, 0.65, 0.95].forEach((t) => {
+      const py = 1.4 * (1 - t) + 0.88;
+      const pz = -37.26 + t * (-40.34 - -37.26);
+      const bracketX = (wallRailX + wallFaceX) / 2;
+      const bracket = new THREE.Mesh(
+        new THREE.BoxGeometry(Math.abs(wallFaceX - wallRailX) + 0.02, 0.036, 0.036),
         whiteRailMat
-      )
-    );
+      );
+      bracket.position.set(bracketX, py, pz);
+      group.add(bracket);
+      const flange = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.052, 0.022, 10), whiteRailMat);
+      flange.rotation.z = Math.PI / 2;
+      flange.position.set(wallFaceX + (isWest ? 0.011 : -0.011), py, pz);
+      group.add(flange);
+    });
+
     // Inner sleek white handrail guarding the drop into the central descending stairwell!
     [0.88, 0.56, 0.28].forEach((hOff, rIdx) => {
       group.add(
@@ -585,51 +631,75 @@ export function buildBasementCentral(
     }
   });
 
-  // 4b. Full-Width Checkered Ceramic Mid-Landing (X: -5.75..+2.75, Z: -42.45..-40.40, Y = 0.00 — Photos 079 & 082!)
-  const midLandingMesh = new THREE.Mesh(new THREE.BoxGeometry(8.54, 0.14, 2.08), landingTileMat);
-  midLandingMesh.position.set(-1.5, -0.07, -41.425);
+  // 4b. Full-Width Checkered Ceramic Mid-Landing (X: -5.75..+2.75, Z: -42.52..-40.405, Y = 0.00 — Photos 079 & 082!)
+  const midLandingMesh = new THREE.Mesh(new THREE.BoxGeometry(8.58, 0.16, 2.12), landingTileMat);
+  midLandingMesh.position.set(-1.5, -0.08, -41.465);
   midLandingMesh.receiveShadow = true;
   group.add(midLandingMesh);
   walkableMeshes.push(midLandingMesh);
 
-  // Ceramic tiled back & lower side walls enclosing the checkered mid-landing cleanly
-  const midNorthWall = new THREE.Mesh(new THREE.PlaneGeometry(8.54, 3.05), corrTileWallMat);
-  midNorthWall.position.set(-1.5, 1.5, -42.46);
+  // Solid ceramic plinth walls sealing dead space strictly BENEATH LEFT & RIGHT ends of midLandingMesh (Y: -1.40..-0.16)
+  [
+    { xMin: -5.78, xMax: -3.28 },
+    { xMin: 0.28, xMax: 2.78 },
+  ].forEach(({ xMin, xMax }) => {
+    const pw = xMax - xMin;
+    const pcx = (xMin + xMax) / 2;
+    const subPlinth = new THREE.Mesh(new THREE.BoxGeometry(pw, 1.24, 2.08), corrTileWallMat);
+    subPlinth.position.set(pcx, FLOOR_Y + 0.62, -41.44);
+    group.add(subPlinth);
+  });
+
+  // Full-depth Ceramic Tiled North & Outer Side Stairwell Backing Walls (recessed cleanly BEHIND finished Lobby panels at Z=-42.54 / X=-5.79,+2.79 so ZERO z-fighting!)
+  const midNorthWall = new THREE.Mesh(new THREE.BoxGeometry(8.86, 4.5, 0.12), corrTileWallMat);
+  midNorthWall.position.set(-1.5, 0.85, -42.74);
   group.add(midNorthWall);
-  [-5.77, 2.77].forEach((sx) => {
-    const sw = new THREE.Mesh(new THREE.PlaneGeometry(2.12, 3.05), corrTileWallMat);
-    sw.rotation.y = sx < 0 ? Math.PI / 2 : -Math.PI / 2;
-    sw.position.set(sx, 1.5, -41.42);
+  [-5.92, 2.92].forEach((sx) => {
+    const sw = new THREE.Mesh(new THREE.BoxGeometry(0.14, 6.4, 5.92), corrTileWallMat);
+    sw.position.set(sx, 1.8, -39.68);
     group.add(sw);
   });
-  // Underside ceiling panel directly beneath the Lobby grand mid-landing (Y = 2.95)
-  const midLandingCeil = new THREE.Mesh(new THREE.BoxGeometry(8.54, 0.08, 2.08), acousticCeilMat);
-  midLandingCeil.position.set(-1.5, 2.94, -41.425);
+  // Underside ceiling panel directly beneath ONLY the Lobby grand mid-landing (width 3.48m, never juts across side descending flights!)
+  const midLandingCeil = new THREE.Mesh(new THREE.BoxGeometry(3.48, 0.1, 2.02), acousticCeilMat);
+  midLandingCeil.position.set(-1.5, 2.94, -41.58);
   group.add(midLandingCeil);
 
   // 4c. Central Wide Descending Flight into Basement Central Hall (X: -3.15..+0.15, Z: -40.40..-36.80, Y: 0.00 -> -1.40!)
+  // Solid vertical stone apron sealing strictly beneath the mid-landing edge (Y: -1.40..-0.16) so ZERO see-through slits or protruding lip!
+  const centralTopSeal = new THREE.Mesh(new THREE.BoxGeometry(3.32, 1.24, 0.14), stoneRiserMat);
+  centralTopSeal.position.set(-1.5, FLOOR_Y + 0.62, -40.42);
+  group.add(centralTopSeal);
+
   const centralSteps = 9;
   const centralRun = 3.6 / centralSteps;
   const centralDrop = 1.4 / centralSteps;
   for (let s = 0; s < centralSteps; s++) {
     const yTop = -(s + 1) * centralDrop;
     const zPos = -40.4 + (s + 0.5) * centralRun;
-    const riserH = Math.max(0.14, yTop - FLOOR_Y + 0.02);
-    const riser = new THREE.Mesh(new THREE.BoxGeometry(3.32, riserH, centralRun + 0.01), stoneRiserMat);
-    riser.position.set(-1.5, FLOOR_Y + riserH / 2, zPos);
-    group.add(riser);
+    const treadH = 0.032;
+    const riserTopY = yTop - treadH;
+    // Riser fits strictly UNDERNEATH the turf tread (never overlaps or exceeds yTop!) and inside flankWalls (-3.15..+0.15)
+    if (riserTopY > FLOOR_Y + 0.01) {
+      const riserH = riserTopY - FLOOR_Y;
+      const riser = new THREE.Mesh(new THREE.BoxGeometry(3.26, riserH, centralRun + 0.04), stoneRiserMat);
+      riser.position.set(-1.5, FLOOR_Y + riserH / 2, zPos - 0.015);
+      group.add(riser);
+    }
 
-    const tread = new THREE.Mesh(new THREE.BoxGeometry(3.34, 0.03, centralRun + 0.025), stairTurfMat);
-    tread.position.set(-1.5, yTop - 0.015, zPos - 0.008);
+    const tread = new THREE.Mesh(new THREE.BoxGeometry(3.29, treadH, centralRun + 0.04), stairTurfMat);
+    tread.position.set(-1.5, yTop - treadH / 2, zPos - 0.01);
     group.add(tread);
     walkableMeshes.push(tread);
   }
 
   // Solid side flank walls & crisp white 3-bar tubular handrails framing the Central Descending Flight (Photos 080 & 085!)
   [-3.26, 0.26].forEach((fx) => {
-    const flankWall = new THREE.Mesh(new THREE.BoxGeometry(0.2, WALL_H, 3.64), corrTileWallMat);
-    flankWall.position.set(fx, FLOOR_Y + WALL_H / 2, -38.6);
+    const flankWall = new THREE.Mesh(new THREE.BoxGeometry(0.22, WALL_H + 0.18, 3.74), corrTileWallMat);
+    flankWall.position.set(fx, FLOOR_Y + (WALL_H + 0.18) / 2, -38.6);
     group.add(flankWall);
+    const flankCap = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.05, 3.78), acousticCeilMat);
+    flankCap.position.set(fx, FLOOR_Y + WALL_H + 0.19, -38.6);
+    group.add(flankCap);
 
     const rx = fx < -1.5 ? -3.12 : 0.12;
     [0.88, 0.56, 0.28].forEach((hOff, rIdx) => {
@@ -1203,17 +1273,16 @@ export function buildBasementCentral(
   addVerticalPanelWall(group, 5.0, -13.0, RCORR_MIN_Z, 0, CORR_WALL_H); // X: -15.50..-10.50
   addVerticalPanelWall(group, 8.3, -21.05, RCORR_MIN_Z, 0, CORR_WALL_H); // X: -25.20..-16.90
 
-  // Corridor North Wall Details: Electrical Box, Plant, Framed Calligraphy & Service Door
+  // Corridor North Wall Details: Electrical Box, Plant & Framed Calligraphy (no misplaced extra white door!)
   const elecBox = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.7, 0.14), M.whiteMetal);
   elecBox.position.set(-12.2, FLOOR_Y + 1.5, RCORR_MIN_Z + 0.08);
   group.add(elecBox);
   addPottedPlant(group, -14.2, RCORR_MIN_Z + 0.36, 1.08, 0xf1f5f9);
-  addOfficeDoor(group, -18.5, RCORR_MIN_Z, 0, null, whiteDoorMat, 0.92, 1.98);
   const corrCallig = new THREE.Mesh(
     new THREE.PlaneGeometry(1.65, 0.72),
     new THREE.MeshStandardMaterial({ color: 0xffffff, map: T.sadraCalligraphyBoard, roughness: 0.44 })
   );
-  corrCallig.position.set(-20.9, FLOOR_Y + 1.48, RCORR_MIN_Z + 0.04);
+  corrCallig.position.set(-20.4, FLOOR_Y + 1.48, RCORR_MIN_Z + 0.04);
   group.add(corrCallig);
 
   // Far-West Corridor 4-Chair Waiting Lounge + Warm Persian Carpet (all 4 sit-able!)

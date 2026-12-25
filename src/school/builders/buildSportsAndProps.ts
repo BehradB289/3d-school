@@ -228,8 +228,9 @@ export function buildSportsAndProps(scene: THREE.Scene, M: SchoolMaterials): Spo
     group.add(g);
   }
 
-  createPingPongTable(18.6, 17.4);
-  createPingPongTable(18.6, 20.0);
+  // Positioned cleanly in front of the middle Blue Conex (X = 12.55, Z = 23.85)
+  createPingPongTable(12.55, 17.5);
+  createPingPongTable(12.55, 20.1);
 
   // =========================================================================
   // E. COLORFUL 3-SEATER SCHOOL BENCHES & TRASH BINS (Zero Wall Clipping!)

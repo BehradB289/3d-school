@@ -502,34 +502,111 @@ export function buildMosqueAndWest(
   goodbinLid.position.set(-19.55, 0.9, 22.35);
   group.add(goodbinLid);
 
-  // South Restroom Block (X: -17.6..2.0, Z: 23.3..25.6 — matching Photo 15!)
-  const restroomBlock = new THREE.Mesh(new THREE.BoxGeometry(19.6, 3.2, 2.3), M.brick);
-  restroomBlock.position.set(-7.8, 1.6, 24.45);
-  restroomBlock.castShadow = true;
-  restroomBlock.receiveShadow = true;
-  group.add(restroomBlock);
+  // South Restroom Block (X: -17.6..2.0, Z: 23.3..25.6) — carved around 3 REAL 1.45m-deep recessed tiled open restroom vestibules!
+  const restroomBack = new THREE.Mesh(new THREE.BoxGeometry(19.6, 3.2, 0.9), M.brick);
+  restroomBack.position.set(-7.8, 1.6, 25.15);
+  restroomBack.castShadow = true;
+  restroomBack.receiveShadow = true;
+  group.add(restroomBack);
+
+  const restroomUpper = new THREE.Mesh(new THREE.BoxGeometry(19.6, 0.9, 1.42), M.brick);
+  restroomUpper.position.set(-7.8, 2.75, 24.01);
+  restroomUpper.castShadow = true;
+  restroomUpper.receiveShadow = true;
+  group.add(restroomUpper);
+
+  // Solid brick piers between the 3 open restroom doorways (X = -15.0, -10.5, -4.6; each opening 1.44m wide)
+  const rrPiers: Array<[number, number]> = [
+    [-17.6, -15.72],
+    [-14.28, -11.22],
+    [-9.78, -5.32],
+    [-3.88, 2.0],
+  ];
+  rrPiers.forEach(([x0, x1]) => {
+    const w = x1 - x0;
+    const pier = new THREE.Mesh(new THREE.BoxGeometry(w, 2.3, 1.42), M.brick);
+    pier.position.set((x0 + x1) / 2, 1.15, 24.01);
+    pier.castShadow = true;
+    pier.receiveShadow = true;
+    group.add(pier);
+  });
 
   const restroomCoping = new THREE.Mesh(new THREE.BoxGeometry(19.62, 0.12, 2.38), M.stoneCurb);
   restroomCoping.position.set(-7.8, 3.26, 24.45);
   group.add(restroomCoping);
 
-  // Authentic recessed tiled washroom niches + white door beside turquoise buffet gate
-  const nicheBackMat = new THREE.MeshStandardMaterial({ color: 0x4b4640, roughness: 0.78 });
-  const ceramicMat = new THREE.MeshStandardMaterial({ color: 0xedf2f7, roughness: 0.24, metalness: 0.08 });
+  // Real 3D Recessed Tiled Open Restroom Alcoves (white glazed ceramic walls, warm ceiling lamp, stall door, mirror & sink!)
+  const tileWallMat = new THREE.MeshStandardMaterial({ color: 0xffffff, map: T.corridorTile, roughness: 0.34, metalness: 0.06 });
+  const tileFloorMat = new THREE.MeshStandardMaterial({ color: 0xdbe4ee, roughness: 0.44 });
+  const ceramicMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.2, metalness: 0.08 });
+  const mirrorMat = new THREE.MeshStandardMaterial({ color: 0xcbe4f9, roughness: 0.08, metalness: 0.72 });
+  const stallDoorMat = new THREE.MeshStandardMaterial({ color: 0x3b82f6, roughness: 0.38, metalness: 0.18 });
+  const lampGlowMat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    emissive: 0xfff4d6,
+    emissiveIntensity: 0.9,
+    roughness: 0.2,
+  });
+  const wcPlaqueMat = new THREE.MeshStandardMaterial({ color: 0xffffff, map: T.techSign, roughness: 0.45 });
+
   [-15.0, -10.5, -4.6].forEach((rx) => {
-    const alcove = new THREE.Mesh(new THREE.BoxGeometry(1.32, 2.28, 0.16), nicheBackMat);
-    alcove.position.set(rx, 1.14, 23.26);
-    group.add(alcove);
-    const frameTop = new THREE.Mesh(new THREE.BoxGeometry(1.48, 0.12, 0.22), M.stoneCurb);
-    frameTop.position.set(rx, 2.34, 23.26);
-    group.add(frameTop);
-    // Subtle ceramic sink silhouette inside washroom alcove
-    const basin = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.16, 0.22), ceramicMat);
-    basin.position.set(rx, 0.88, 23.22);
-    group.add(basin);
-    const ped = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.09, 0.78, 8), ceramicMat);
-    ped.position.set(rx, 0.42, 23.22);
-    group.add(ped);
+    const alcoveG = new THREE.Group();
+    alcoveG.position.set(rx, 0, 23.3);
+
+    // Tiled floor & warm white ceiling inside the 1.40m deep vestibule
+    const floor = new THREE.Mesh(new THREE.BoxGeometry(1.44, 0.06, 1.44), tileFloorMat);
+    floor.position.set(0, 0.03, 0.7);
+    alcoveG.add(floor);
+    const ceil = new THREE.Mesh(new THREE.BoxGeometry(1.44, 0.06, 1.44), ceramicMat);
+    ceil.position.set(0, 2.27, 0.7);
+    alcoveG.add(ceil);
+    const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.04, 0.16), lampGlowMat);
+    lamp.position.set(0, 2.22, 0.65);
+    alcoveG.add(lamp);
+
+    // Tiled interior back & side walls
+    const backTile = new THREE.Mesh(new THREE.PlaneGeometry(1.44, 2.28), tileWallMat);
+    backTile.rotation.y = Math.PI;
+    backTile.position.set(0, 1.14, 1.38);
+    alcoveG.add(backTile);
+    [-0.71, 0.71].forEach((sx) => {
+      const sideTile = new THREE.Mesh(new THREE.PlaneGeometry(1.42, 2.28), tileWallMat);
+      sideTile.rotation.y = sx < 0 ? Math.PI / 2 : -Math.PI / 2;
+      sideTile.position.set(sx, 1.14, 0.7);
+      alcoveG.add(sideTile);
+    });
+
+    // Recessed blue aluminum stall door at rear right + ceramic washbasin, chrome faucet & mirror on left wall!
+    const stallDoor = new THREE.Mesh(new THREE.BoxGeometry(0.76, 1.96, 0.05), stallDoorMat);
+    stallDoor.position.set(0.22, 1.02, 1.32);
+    alcoveG.add(stallDoor);
+    const stallHandle = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.025, 0.04), M.chrome);
+    stallHandle.position.set(-0.08, 0.98, 1.28);
+    alcoveG.add(stallHandle);
+
+    const basin = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.16, 0.44), ceramicMat);
+    basin.position.set(-0.54, 0.86, 0.66);
+    alcoveG.add(basin);
+    const ped = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 0.76, 8), ceramicMat);
+    ped.position.set(-0.56, 0.42, 0.66);
+    alcoveG.add(ped);
+    const faucet = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.08, 0.03), M.chrome);
+    faucet.position.set(-0.62, 0.98, 0.66);
+    alcoveG.add(faucet);
+    const mirror = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.64, 0.46), mirrorMat);
+    mirror.position.set(-0.68, 1.46, 0.66);
+    alcoveG.add(mirror);
+
+    // Clean stone doorway lintel + blue `سرویس بهداشتی` plaque above opening
+    const frameTop = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.12, 0.22), M.stoneCurb);
+    frameTop.position.set(0, 2.34, 0.0);
+    alcoveG.add(frameTop);
+    const plaque = new THREE.Mesh(new THREE.PlaneGeometry(0.78, 0.24), wcPlaqueMat);
+    plaque.rotation.y = Math.PI;
+    plaque.position.set(0, 2.62, -0.02);
+    alcoveG.add(plaque);
+
+    group.add(alcoveG);
   });
 
   // White paneled utility door right next to turquoise buffet gate (seen in Photo 15!)

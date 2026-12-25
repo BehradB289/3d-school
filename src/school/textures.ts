@@ -709,7 +709,7 @@ export function createSchoolTextures(maxAnisotropy: number): SchoolTextures {
   tsCtx.font = 'bold 28px Vazirmatn, Tahoma, sans-serif';
   tsCtx.textAlign = 'center';
   tsCtx.textBaseline = 'middle';
-  tsCtx.fillText('فناوری شماره ۲', 128, 42);
+  tsCtx.fillText('سرویس بهداشتی', 128, 42);
   const techSign = finalizeTexture(tsC, aniso, 1, 1, true);
 
   const [psC, psCtx] = makeCanvas(256, 80);

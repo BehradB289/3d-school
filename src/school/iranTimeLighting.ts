@@ -110,8 +110,23 @@ export function getTehranTimeInfo(date: Date = new Date()): TehranTimeInfo {
     decimalHour,
     formattedTime: toPersianDigits(`${hh}:${mm}`),
     phaseLabel: getPhaseLabelForHour(decimalHour),
-    isNight: decimalHour < 5.3 || decimalHour >= 19.6,
+    isNight: isNightHour(decimalHour),
   };
+}
+
+/**
+ * Returns true during nighttime hours in Shiraz/Tehran (before 05:30 or from 19:36 onward).
+ */
+export function isNightHour(decimalHour: number): boolean {
+  const h = ((decimalHour % 24) + 24) % 24;
+  return h < 5.3 || h >= 19.6;
+}
+
+/**
+ * Returns true when the active lighting mode represents nighttime sky (including live Iran clock).
+ */
+export function isNightLightingMode(mode: LightingMode, now: Date = new Date()): boolean {
+  return isNightHour(getEffectiveHour(mode, now));
 }
 
 export function getEffectiveHour(mode: LightingMode, now: Date = new Date()): number {

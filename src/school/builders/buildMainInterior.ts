@@ -859,25 +859,27 @@ export function buildMainInterior(
   wCorrLight.position.set(-7.8, 4.38, -35.0);
   group.add(wCorrLight);
 
-  // West corridor walls
-  const wCorrN = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 3.0), corrWallMat);
-  wCorrN.position.set(-7.9, FLOOR_Y + 1.5, -36.38);
+  // Solid West corridor walls extending cleanly into Lobby wall depth + wood corner jambs (ZERO corner cracks!)
+  const wCorrN = new THREE.Mesh(new THREE.BoxGeometry(4.44, 3.04, 0.14), corrWallMat);
+  wCorrN.position.set(-7.9, FLOOR_Y + 1.5, -36.45);
   group.add(wCorrN);
-  const wCorrS = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 3.0), corrWallMat);
-  wCorrS.rotation.y = Math.PI;
-  wCorrS.position.set(-7.9, FLOOR_Y + 1.5, -33.62);
+  const wCorrS = new THREE.Mesh(new THREE.BoxGeometry(4.44, 3.04, 0.14), corrWallMat);
+  wCorrS.position.set(-7.9, FLOOR_Y + 1.5, -33.55);
   group.add(wCorrS);
-  const wCorrEnd = new THREE.Mesh(new THREE.PlaneGeometry(2.8, 3.0), corrWallMat);
-  wCorrEnd.rotation.y = Math.PI / 2;
-  wCorrEnd.position.set(-9.98, FLOOR_Y + 1.5, -35.0);
+  const wCorrEnd = new THREE.Mesh(new THREE.BoxGeometry(0.14, 3.04, 3.04), corrWallMat);
+  wCorrEnd.position.set(-10.05, FLOOR_Y + 1.5, -35.0);
   group.add(wCorrEnd);
+  [-36.4, -33.6].forEach((jz) => {
+    const jamb = new THREE.Mesh(new THREE.BoxGeometry(0.16, 3.55, 0.12), woodTrimMat);
+    jamb.position.set(-5.78, FLOOR_Y + 1.775, jz);
+    group.add(jamb);
+  });
   // Header panel + aluminum vent grille above West corridor opening
-  const wCorrHeader = new THREE.Mesh(new THREE.PlaneGeometry(2.84, 0.56), whitePanelMat);
-  wCorrHeader.rotation.y = Math.PI / 2;
+  const wCorrHeader = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.62, 2.94), whitePanelMat);
   wCorrHeader.position.set(-5.78, 4.68, -35.0);
   group.add(wCorrHeader);
   const wVent = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.24, 0.62), M.chrome);
-  wVent.position.set(-5.76, 4.66, -35.0);
+  wVent.position.set(-5.71, 4.66, -35.0);
   group.add(wVent);
   // Dark wood bench on South side (2 sit-able slots facing North -Z) + gray classroom door on North side
   const wBench = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.45, 0.44), woodTrimMat);
@@ -922,24 +924,27 @@ export function buildMainInterior(
     group.add(l);
   });
 
-  const eCorrN = new THREE.Mesh(new THREE.PlaneGeometry(7.1, 3.0), corrWallMat);
-  eCorrN.position.set(6.35, FLOOR_Y + 1.5, -30.48);
+  // Solid East corridor walls extending cleanly past Lobby wall + wood corner jambs (ZERO vertical wall gaps!)
+  const eCorrN = new THREE.Mesh(new THREE.BoxGeometry(7.36, 3.04, 0.14), corrWallMat);
+  eCorrN.position.set(6.36, FLOOR_Y + 1.5, -30.55);
   group.add(eCorrN);
-  const eCorrS = new THREE.Mesh(new THREE.PlaneGeometry(7.1, 3.0), corrWallMat);
-  eCorrS.rotation.y = Math.PI;
-  eCorrS.position.set(6.35, FLOOR_Y + 1.5, -28.32);
+  const eCorrS = new THREE.Mesh(new THREE.BoxGeometry(7.36, 3.04, 0.14), corrWallMat);
+  eCorrS.position.set(6.36, FLOOR_Y + 1.5, -28.25);
   group.add(eCorrS);
-  const eCorrEnd = new THREE.Mesh(new THREE.PlaneGeometry(2.24, 3.0), corrWallMat);
-  eCorrEnd.rotation.y = -Math.PI / 2;
-  eCorrEnd.position.set(9.88, FLOOR_Y + 1.5, -29.4);
+  const eCorrEnd = new THREE.Mesh(new THREE.BoxGeometry(0.14, 3.04, 2.44), corrWallMat);
+  eCorrEnd.position.set(9.95, FLOOR_Y + 1.5, -29.4);
   group.add(eCorrEnd);
+  [-30.5, -28.3].forEach((jz) => {
+    const jamb = new THREE.Mesh(new THREE.BoxGeometry(0.16, 3.55, 0.12), woodTrimMat);
+    jamb.position.set(2.78, FLOOR_Y + 1.775, jz);
+    group.add(jamb);
+  });
 
-  const eCorrHeader = new THREE.Mesh(new THREE.PlaneGeometry(2.26, 0.56), whitePanelMat);
-  eCorrHeader.rotation.y = -Math.PI / 2;
+  const eCorrHeader = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.62, 2.38), whitePanelMat);
   eCorrHeader.position.set(2.78, 4.68, -29.4);
   group.add(eCorrHeader);
   const eVent = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.24, 0.62), M.chrome);
-  eVent.position.set(2.76, 4.66, -29.4);
+  eVent.position.set(2.71, 4.66, -29.4);
   group.add(eVent);
 
   // 2 Red Fire Extinguishers mounted inside East Corridor entrance + Classroom doors
@@ -1013,14 +1018,14 @@ export function buildMainInterior(
   [-5.79, 2.79].forEach((sx) => {
     const rotY = sx < 0 ? Math.PI / 2 : -Math.PI / 2;
     const isWest = sx < 0;
-    const swLower = new THREE.Mesh(new THREE.PlaneGeometry(5.36, 2.62), woodDadoMat);
+    const swLower = new THREE.Mesh(new THREE.PlaneGeometry(5.36, 4.02), woodDadoMat);
     swLower.rotation.y = rotY;
-    swLower.position.set(sx, 1.31, -39.88);
+    swLower.position.set(sx, 0.61, -39.88);
     group.add(swLower);
 
-    const swCap = new THREE.Mesh(new THREE.BoxGeometry(5.36, 0.055, 0.04), woodTrimMat);
+    const swCap = new THREE.Mesh(new THREE.BoxGeometry(5.36, 0.06, 0.05), woodTrimMat);
     swCap.rotation.y = rotY;
-    swCap.position.set(sx + (isWest ? 0.02 : -0.02), 2.62, -39.88);
+    swCap.position.set(sx + (isWest ? 0.026 : -0.026), 2.62, -39.88);
     group.add(swCap);
 
     const swUpper = new THREE.Mesh(new THREE.PlaneGeometry(5.36, 4.82), whitePanelMat);
@@ -1028,19 +1033,19 @@ export function buildMainInterior(
     swUpper.position.set(sx, 5.03, -39.88);
     group.add(swUpper);
 
-    // Green Emergency Exit sign mounted along each descending stairwell wall
+    // Green Emergency Exit sign mounted cleanly proud of the wood dado, above handrail & below wood cap rail
     const sExit = new THREE.Mesh(
       new THREE.PlaneGeometry(0.36, 0.2),
       new THREE.MeshStandardMaterial({
         color: 0xffffff,
         map: T.exitSign,
         emissive: 0x0f3b1e,
-        emissiveIntensity: 0.32,
+        emissiveIntensity: 0.34,
         roughness: 0.32,
       })
     );
     sExit.rotation.y = rotY;
-    sExit.position.set(sx + (sx < 0 ? 0.04 : -0.04), 2.15, -38.45);
+    sExit.position.set(sx + (isWest ? 0.055 : -0.055), 2.34, -38.45);
     group.add(sExit);
   });
 
@@ -1053,10 +1058,10 @@ export function buildMainInterior(
     const stepTopY = FLOOR_Y + (i + 1) * stairRise;
     const zCenter = -37.2 - (i + 0.5) * stairRun;
 
-    // Veined travertine stone riser slab
-    const riserH = stairRise + 0.06;
-    const riser = new THREE.Mesh(new THREE.BoxGeometry(3.4, riserH, stairRun + 0.01), stoneRiserMat);
-    riser.position.set(-1.5, stepTopY - riserH / 2 - 0.025, zCenter);
+    // Veined travertine stone riser slab (top sits strictly at stepTopY - 0.032 beneath turf tread)
+    const riserH = stairRise + 0.05;
+    const riser = new THREE.Mesh(new THREE.BoxGeometry(3.38, riserH, stairRun + 0.01), stoneRiserMat);
+    riser.position.set(-1.5, stepTopY - 0.032 - riserH / 2, zCenter);
     group.add(riser);
 
     // Deep olive-green artificial turf tread with realistic overhang & crisp dark under-lip shadow
@@ -1065,7 +1070,7 @@ export function buildMainInterior(
     group.add(tread);
 
     const underLip = new THREE.Mesh(new THREE.BoxGeometry(3.42, 0.014, 0.025), stairLipShadowMat);
-    underLip.position.set(-1.5, stepTopY - 0.036, zCenter + stairRun / 2 + 0.008);
+    underLip.position.set(-1.5, stepTopY - 0.039, zCenter + stairRun / 2 + 0.008);
     group.add(underLip);
   }
   // Sloped white concrete underside soffit hugging the central ascending flight so the
@@ -1076,9 +1081,12 @@ export function buildMainInterior(
   group.add(centralUnderSoffit);
 
   // Mid-Landing Slab (X: -3.2..+0.2, Z: -40.6..-42.55, Y = 3.2m) — underside sits at Y=2.96m above checkered basement landing!
-  const midLanding = new THREE.Mesh(new THREE.BoxGeometry(3.44, 0.24, 1.98), corrFloorMat);
-  midLanding.position.set(-1.5, 3.08, -41.58);
+  const midLanding = new THREE.Mesh(new THREE.BoxGeometry(3.48, 0.28, 2.02), corrFloorMat);
+  midLanding.position.set(-1.5, 3.06, -41.58);
   group.add(midLanding);
+  const midLandingFrontTrim = new THREE.Mesh(new THREE.BoxGeometry(3.5, 0.3, 0.1), soffitShadeMat);
+  midLandingFrontTrim.position.set(-1.5, 3.05, -40.58);
+  group.add(midLandingFrontTrim);
 
   // Iconic Glossy Light-Gray Tubular Steel Handrails with Authentic U-Loop Bottom Returns!
   [-3.22, 0.22].forEach((rx) => {
@@ -1202,24 +1210,30 @@ export function buildMainInterior(
     group.add(wPane);
   });
 
-  // 9c. Split Upper Return Stair Flights Overhead on Left & Right (with shaded diagonal soffits, sawtooth step profile & aligned guardrails!)
+  // 9c. Split Upper Return Stair Flights Overhead on Left & Right (aligned flush between midLanding Y=3.20 & floor Y=5.35, ZERO lobby wedge!)
+  const upperSoffitAngle = -Math.atan2(5.35 - 3.2, -37.2 - -40.6); // -0.5637 rad
   [-4.55, 1.55].forEach((fx) => {
     const isLeft = fx < -1.5;
-    // Sloped shaded white soffit underside slab angling cleanly back South overhead
-    const soffit = new THREE.Mesh(new THREE.BoxGeometry(2.42, 0.18, 4.25), soffitShadeMat);
-    soffit.position.set(fx, 4.65, -39.0);
-    soffit.rotation.x = -0.5;
+    // Sloped shaded white soffit cleanly connecting (Z=-40.6, Y=3.20) to (Z=-37.2, Y=5.35) without jutting past Z=-37.2!
+    const soffit = new THREE.Mesh(new THREE.BoxGeometry(2.42, 0.18, 3.96), soffitShadeMat);
+    soffit.position.set(fx, 4.14, -38.9);
+    soffit.rotation.x = upperSoffitAngle;
     group.add(soffit);
 
-    // Subtle sawtooth dark step edge trim along the inner visible flank of the upper flight (distinctive detail from Photo!)
+    // Crisp side stringer beam mounted flush along the inner edge of the upper flight (no floating black blocks!)
     const innerEdgeX = isLeft ? -3.35 : 0.35;
+    const innerStringer = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.26, 3.98), soffitShadeMat);
+    innerStringer.position.set(innerEdgeX, 4.22, -38.9);
+    innerStringer.rotation.x = upperSoffitAngle;
+    group.add(innerStringer);
+
     for (let u = 0; u < 8; u++) {
-      const ut = u / 8;
-      const uy = 3.6 + ut * 1.9;
-      const uz = -40.5 + ut * 3.1;
-      const saw = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.16, 0.36), M.darkMetal);
-      saw.position.set(innerEdgeX, uy + 0.16, uz);
-      group.add(saw);
+      const ut = (u + 0.5) / 8;
+      const uy = 3.25 + ut * 2.1;
+      const uz = -40.6 + ut * 3.35;
+      const stepTrim = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.08, 0.34), M.darkMetal);
+      stepTrim.position.set(innerEdgeX, uy + 0.11, uz);
+      group.add(stepTrim);
     }
 
     // Upper flight inner light-gray steel guardrail (3 crisp parallel sloped rails + vertical stanchions!)

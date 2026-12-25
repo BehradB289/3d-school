@@ -218,9 +218,9 @@ export function buildTrees(scene: THREE.Scene, T: SchoolTextures, M: SchoolMater
   createOrganicTree(27.4, -18.0, 0.22, 0.78, 'orange', 0, 0.32);
   createOrganicTree(29.4, -18.0, 0.22, 0.82, 'orange', -0.25, 0.32);
 
-  // 6. Tall Golden Autumn Plane Trees along East Perimeter Wall (X = 30.1, canopy biased West so zero branches poke through X=31.1 wall!)
-  [-12.8, -8.2, -3.6, 0.8, 5.2].forEach((tz, i) => {
-    createOrganicTree(30.1, tz, 0, 1.18 + (i % 2) * 0.18, 'autumn', -0.55, 0);
+  // 6. Tall Golden Autumn Plane Trees along East Perimeter Wall (strictly in open gaps between benches, zero bench/wall clipping!)
+  [-13.0, -10.2, -8.0, -4.15, 0.0].forEach((tz, i) => {
+    createOrganicTree(30.25, tz, 0, 1.16 + (i % 2) * 0.16, 'autumn', -0.58, 0);
   });
 
   // Sour-Orange & Green Trees in the East Soil Strip South of Stone Drinking Fountain (X = 30.35, Z = 13.6 & 14.9 — ZERO fountain clipping!)
@@ -232,11 +232,11 @@ export function buildTrees(scene: THREE.Scene, T: SchoolTextures, M: SchoolMater
     createOrganicTree(-25.4, tz, 0, 1.15 + (i % 2) * 0.18, 'autumn', 0.55, 0);
   });
 
-  // 8. Autumn Trees along South Wall (clear of restroom alcoves, benches & conexes!)
-  createOrganicTree(-18.1, 21.8, 0, 1.05, 'autumn', 0, -0.4);
-  createOrganicTree(-13.8, 22.1, 0, 1.08, 'autumn', 0, -0.45);
-  createOrganicTree(-6.5, 22.1, 0, 1.05, 'autumn', 0, -0.45);
-  createOrganicTree(-0.8, 22.1, 0, 1.02, 'autumn', 0, -0.45);
+  // 8. Autumn Trees along South Wall (strictly clear of restroom alcoves, benches & conexes!)
+  createOrganicTree(-18.85, 21.55, 0, 1.04, 'autumn', 0, -0.45);
+  createOrganicTree(-14.65, 21.65, 0, 1.06, 'autumn', 0, -0.45);
+  createOrganicTree(-6.2, 21.65, 0, 1.04, 'autumn', 0, -0.45);
+  createOrganicTree(-0.45, 21.65, 0, 1.02, 'autumn', 0, -0.45);
   // Large Tall Autumn Tree rising cleanly BEHIND South Wall behind the conexes (seen in Photos 11 & 12!)
   createOrganicTree(17.5, 27.6, 0, 1.55, 'autumn', 0, 0);
 

@@ -53,24 +53,32 @@ export function buildMainBuildings(
   // =========================================================================
   // A. MAIN JUNIOR HIGH SCHOOL BUILDING (Split cleanly around walkable Lobby X: -5.8..+2.8)
   // =========================================================================
-  // West Main Building wing split cleanly above & around the walkable Basement Entrance opening (X=-10.5, Z:-26.55..-24.55, Y:-1.4..+1.15)
-  const mainWestUpper = new THREE.Mesh(new THREE.BoxGeometry(4.7, 8.05, 7.6), M.brick);
-  mainWestUpper.position.set(-8.15, 5.175, -24.4);
+  // West Main Building wing split cleanly above & around the walkable Basement Entrance opening (X=-10.5, Z:-26.55..-24.55, Y:-1.4..+1.38)
+  // Bottom sits cleanly at Y = +1.38 (ABOVE Basement hallCeil Y = +1.28) so ZERO brick wall ever protrudes into the basement doorway!
+  const mainWestUpper = new THREE.Mesh(new THREE.BoxGeometry(4.7, 7.82, 7.6), M.brick);
+  mainWestUpper.position.set(-8.15, 5.29, -24.4);
   mainWestUpper.castShadow = true;
   mainWestUpper.receiveShadow = true;
   group.add(mainWestUpper);
 
-  const mainWestLowerSouth = new THREE.Mesh(new THREE.BoxGeometry(4.7, 1.15, 3.95), M.brick);
-  mainWestLowerSouth.position.set(-8.15, 0.575, -22.575);
-  mainWestLowerSouth.castShadow = true;
-  mainWestLowerSouth.receiveShadow = true;
-  group.add(mainWestLowerSouth);
+  // Exterior-only lower brick walls (flush OUTSIDE Basement Hall X=-10.50 / Z=-20.60 so ZERO brick wall hangs inside Basement!)
+  const mainWestSouthFacade = new THREE.Mesh(new THREE.BoxGeometry(4.7, 1.38, 0.42), M.brick);
+  mainWestSouthFacade.position.set(-8.15, 0.69, -20.81);
+  mainWestSouthFacade.castShadow = true;
+  mainWestSouthFacade.receiveShadow = true;
+  group.add(mainWestSouthFacade);
 
-  const mainWestLowerNorth = new THREE.Mesh(new THREE.BoxGeometry(4.7, 1.15, 1.65), M.brick);
-  mainWestLowerNorth.position.set(-8.15, 0.575, -27.375);
-  mainWestLowerNorth.castShadow = true;
-  mainWestLowerNorth.receiveShadow = true;
-  group.add(mainWestLowerNorth);
+  const mainWestSideSouth = new THREE.Mesh(new THREE.BoxGeometry(0.18, 1.38, 3.88), M.brick);
+  mainWestSideSouth.position.set(-10.59, 0.69, -22.54);
+  mainWestSideSouth.castShadow = true;
+  mainWestSideSouth.receiveShadow = true;
+  group.add(mainWestSideSouth);
+
+  const mainWestSideNorth = new THREE.Mesh(new THREE.BoxGeometry(0.18, 1.38, 1.58), M.brick);
+  mainWestSideNorth.position.set(-10.59, 0.69, -27.41);
+  mainWestSideNorth.castShadow = true;
+  mainWestSideNorth.receiveShadow = true;
+  group.add(mainWestSideNorth);
 
   const mainEast = new THREE.Mesh(new THREE.BoxGeometry(17.7, 9.2, 7.6), M.brick);
   mainEast.position.set(11.65, 4.6, -24.4);
@@ -951,13 +959,86 @@ export function buildMainBuildings(
     group.add(wp);
   });
 
-  // Recessed Entrance Alcove & Bright Blue Official Sign
-  const hsRecess = new THREE.Mesh(new THREE.BoxGeometry(3.15, 3.65, 0.35), M.darkMetal);
-  hsRecess.position.set(23.5, 3.15, -18.72);
-  group.add(hsRecess);
-  const hsDoor = createFramedBarredWindow(2.65, 2.75, M, 6);
-  hsDoor.position.set(23.5, 2.82, -18.54);
-  group.add(hsDoor);
+  // Architectural Recessed Entrance Vestibule & High-Quality Double Aluminum/Glass School Door
+  const hsFrameMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.34, metalness: 0.48 });
+  const hsVestibuleBack = new THREE.Mesh(
+    new THREE.BoxGeometry(3.0, 3.45, 0.12),
+    new THREE.MeshStandardMaterial({ color: 0x263547, roughness: 0.72 })
+  );
+  hsVestibuleBack.position.set(23.5, 3.05, -18.78);
+  group.add(hsVestibuleBack);
+
+  // Outer surround jambs + deep lintel canopy framing the entrance cleanly above landing (Y = 1.32)
+  const hsCanopyTop = new THREE.Mesh(new THREE.BoxGeometry(3.46, 0.24, 0.68), hsFrameMat);
+  hsCanopyTop.position.set(23.5, 4.78, -18.46);
+  hsCanopyTop.castShadow = true;
+  group.add(hsCanopyTop);
+  const hsCanopyLight = new THREE.Mesh(
+    new THREE.BoxGeometry(1.8, 0.04, 0.14),
+    new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff3d6, emissiveIntensity: 0.85, roughness: 0.2 })
+  );
+  hsCanopyLight.position.set(23.5, 4.65, -18.36);
+  group.add(hsCanopyLight);
+  [-1.62, 1.62].forEach((sx) => {
+    const jamb = new THREE.Mesh(new THREE.BoxGeometry(0.18, 3.44, 0.34), hsFrameMat);
+    jamb.position.set(23.5 + sx, 3.04, -18.66);
+    jamb.castShadow = true;
+    group.add(jamb);
+  });
+
+  // Detailed Double Entrance Door + Sidelights + Transom + Stainless Kickplates + Chrome Pull Handles
+  const hsDoorGroup = new THREE.Group();
+  hsDoorGroup.position.set(23.5, 1.32, -18.62);
+  const hsTransom = new THREE.Mesh(new THREE.BoxGeometry(3.06, 0.09, 0.1), hsFrameMat);
+  hsTransom.position.set(0, 2.48, 0.04);
+  hsDoorGroup.add(hsTransom);
+  // Transom glass & decorative vertical mullions
+  const hsTransomGlass = new THREE.Mesh(new THREE.PlaneGeometry(2.96, 0.82), ornateGlassMat);
+  hsTransomGlass.position.set(0, 2.94, 0.06);
+  hsDoorGroup.add(hsTransomGlass);
+  [-0.95, 0, 0.95].forEach((mx) => {
+    const tMul = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.86, 0.07), hsFrameMat);
+    tMul.position.set(mx, 2.94, 0.05);
+    hsDoorGroup.add(tMul);
+  });
+  // Twin operable center leaves + narrow sidelights
+  [-0.47, 0.47].forEach((lx, idx) => {
+    const leafBg = new THREE.Mesh(new THREE.BoxGeometry(0.9, 2.44, 0.06), hsFrameMat);
+    leafBg.position.set(lx, 1.22, 0.03);
+    hsDoorGroup.add(leafBg);
+    const upperGlass = new THREE.Mesh(new THREE.PlaneGeometry(0.72, 1.34), ornateGlassMat);
+    upperGlass.position.set(lx, 1.66, 0.065);
+    hsDoorGroup.add(upperGlass);
+    const midRail = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.12, 0.075), hsFrameMat);
+    midRail.position.set(lx, 0.94, 0.04);
+    hsDoorGroup.add(midRail);
+    const kickPlate = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.34, 0.075), M.chrome);
+    kickPlate.position.set(lx, 0.18, 0.045);
+    hsDoorGroup.add(kickPlate);
+    const pullX = idx === 0 ? lx + 0.32 : lx - 0.32;
+    const pullBar = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.56, 10), M.chrome);
+    pullBar.position.set(pullX, 1.12, 0.11);
+    hsDoorGroup.add(pullBar);
+    [-0.22, 0.22].forEach((dy) => {
+      const mount = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.08, 8), M.chrome);
+      mount.rotation.x = Math.PI / 2;
+      mount.position.set(pullX, 1.12 + dy, 0.075);
+      hsDoorGroup.add(mount);
+    });
+  });
+  [-1.22, 1.22].forEach((sx) => {
+    const sideFrame = new THREE.Mesh(new THREE.BoxGeometry(0.54, 2.44, 0.06), hsFrameMat);
+    sideFrame.position.set(sx, 1.22, 0.03);
+    hsDoorGroup.add(sideFrame);
+    const sideGlass = new THREE.Mesh(new THREE.PlaneGeometry(0.38, 1.98), ornateGlassMat);
+    sideGlass.position.set(sx, 1.38, 0.065);
+    hsDoorGroup.add(sideGlass);
+  });
+  // Aluminum threshold step plate
+  const hsThreshold = new THREE.Mesh(new THREE.BoxGeometry(3.16, 0.04, 0.26), M.chrome);
+  hsThreshold.position.set(0, 0.02, 0.12);
+  hsDoorGroup.add(hsThreshold);
+  group.add(hsDoorGroup);
 
   const hsSign = new THREE.Mesh(
     new THREE.BoxGeometry(2.65, 1.05, 0.14),
@@ -1001,10 +1082,10 @@ export function buildMainBuildings(
     createStairRailing(new THREE.Vector3(25.76, 1.32, -16.54), new THREE.Vector3(25.76, 1.32, -18.7), 0.92, 2, M.whiteMetal)
   );
 
-  // Two Flagpoles in Front of HS Stairs (matching Photo 5 & 10)
+  // Two Flagpoles flanking HS Stairs cleanly outside the overhead sign (zero sign overlap!)
   const hsFlags: Array<[number, number, number, boolean]> = [
-    [22.0, -16.25, 5.8, false],
-    [25.45, -16.25, 6.1, true],
+    [20.1, -16.25, 5.8, false],
+    [25.65, -16.25, 6.1, true],
   ];
   hsFlags.forEach(([fx, fz, fh, isIran]) => {
     const pad = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.064, 1.45, 8), M.orangePad);

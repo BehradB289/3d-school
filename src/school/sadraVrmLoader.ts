@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { VRMLoaderPlugin, VRMUtils, type VRM } from '@pixiv/three-vrm';
+import { normalizeVrmLighting } from './vrmLighting';
 import { expDamp } from './physics';
 import type { SadraDialogueBeat, SeatPoint } from './types';
 
@@ -45,7 +46,7 @@ export const SADRA_CHARACTERS: SadraCharacterConfig[] = [
     ],
     finalPose: 'standing',
     finalYaw: -Math.PI / 2 + 0.42,
-    entryDelaySec: 0.1,
+    entryDelaySec: 0.35,
   },
   {
     id: 'analyst',
@@ -223,8 +224,10 @@ export interface SadraSeatBriefingLayout {
 const WHITEBOARD_X = -14.58;
 const WHITEBOARD_Z = -40.25;
 const TABLE_TOP_Y = -1.4 + 0.76 + 0.025;
+// Start outside in the corridor (Z = -35.85) and walk straight through the fully-open doorway center (-16.20, -37.35) — ZERO door-leaf clipping!
+const DOOR_CORRIDOR_Z = -35.85;
 const DOOR_ENTRY_X = -16.2;
-const DOOR_ENTRY_Z = -37.2;
+const DOOR_ENTRY_Z = -37.38;
 const LIGHT_SWITCH_POS: [number, number] = [-15.35, -37.55];
 
 interface CandidateChair {
@@ -271,6 +274,7 @@ function pointToSegmentDist(
 function buildChairWaypoints(chair: CandidateChair): Array<[number, number]> {
   if (chair.side === 'north') {
     return [
+      [DOOR_ENTRY_X, DOOR_CORRIDOR_Z],
       [DOOR_ENTRY_X, DOOR_ENTRY_Z],
       [-16.15, -38.35],
       [-16.15, -42.32],
@@ -279,6 +283,7 @@ function buildChairWaypoints(chair: CandidateChair): Array<[number, number]> {
     ];
   }
   return [
+    [DOOR_ENTRY_X, DOOR_CORRIDOR_Z],
     [DOOR_ENTRY_X, DOOR_ENTRY_Z],
     [-16.4, -38.38],
     [chair.x, -38.38],
@@ -341,13 +346,14 @@ export function computeBriefingLayoutForSeat(seat: SeatPoint): SadraSeatBriefing
   const stationsById: Record<string, DynamicAgentStation> = {
     commander: {
       waypoints: [
+        [DOOR_ENTRY_X, DOOR_CORRIDOR_Z],
         [DOOR_ENTRY_X, DOOR_ENTRY_Z],
         LIGHT_SWITCH_POS,
         commanderStandPos,
       ],
       finalPose: 'standing',
       finalYaw: commanderYaw,
-      switchWaypointIndex: 1,
+      switchWaypointIndex: 2,
     },
   };
 
@@ -620,6 +626,8 @@ export class SadraCharacterActor {
     this.vrmStandingHipsY = hips ? Math.max(0.25, hips.position.y) : 0.82;
     // Lift seated chibi avatars cleanly onto the executive leather cushion so face & gesturing arms clear the tabletop & backrest!
     this.vrmSitOffsetY = this.vrmIsChibi ? 0.30 : -0.04;
+
+    normalizeVrmLighting(vrm, { emissiveFloor: 0.36 });
 
     this.fallback.root.visible = false;
     this.container.add(vrm.scene);

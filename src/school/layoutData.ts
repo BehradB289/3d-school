@@ -468,9 +468,25 @@ export const CAMPUS_COLLIDERS: AABBCollider[] = [
   { id: 'right_awning_post_e', minX: 6.74, maxX: 7.02, minZ: -18.99, maxZ: -18.71 },
   { id: 'citrus_planter', minX: -13.15, maxX: -10.55, minZ: -24.0, maxZ: -19.2, minY: -0.35 },
 
-  // Exterior Basement Stairwell Retaining Curbs (guide players cleanly down the green steps flush with SW corner!)
-  { id: 'basement_ext_curb_n', minX: -13.55, maxX: -10.5, minZ: -26.72, maxZ: -26.54, maxY: 0.45 },
-  { id: 'basement_ext_curb_s', minX: -13.55, maxX: -10.5, minZ: -24.56, maxZ: -24.38, maxY: 0.45 },
+  // Exterior Basement Stairwell Retaining Curbs + Guardrails (solid up to Y=1.2 so players cannot walk through rails!)
+  { id: 'basement_ext_curb_n', minX: -13.6, maxX: -10.5, minZ: -26.76, maxZ: -26.52, maxY: 1.2 },
+  { id: 'basement_ext_curb_s', minX: -13.6, maxX: -10.5, minZ: -24.58, maxZ: -24.34, maxY: 1.2 },
+
+  // Solid Staircase Handrail & Balustrade Colliders across Boys', HS, Mosque & Girls' Stairs (Bug 2b: never walk through railings!)
+  { id: 'rail_main_stage_front', minX: -4.46, maxX: 1.46, minZ: -16.06, maxZ: -15.84 },
+  { id: 'rail_main_stairs_l_s', minX: -7.0, maxX: -4.4, minZ: -16.12, maxZ: -15.92 },
+  { id: 'rail_main_stairs_l_n', minX: -7.0, maxX: -4.4, minZ: -18.48, maxZ: -18.28 },
+  { id: 'rail_main_stairs_r_s', minX: 1.4, maxX: 4.0, minZ: -16.12, maxZ: -15.92 },
+  { id: 'rail_main_stairs_r_n', minX: 1.4, maxX: 4.0, minZ: -18.48, maxZ: -18.28 },
+  { id: 'rail_hs_stairs_front', minX: 20.18, maxX: 25.84, minZ: -16.64, maxZ: -16.44 },
+  { id: 'rail_hs_landing_east', minX: 25.66, maxX: 25.88, minZ: -18.75, maxZ: -16.48 },
+  { id: 'rail_mosque_stairs_s', minX: -25.4, maxX: -23.18, minZ: 19.32, maxZ: 19.52 },
+  { id: 'rail_mosque_stairs_n', minX: -25.4, maxX: -23.18, minZ: 16.68, maxZ: 16.88 },
+  { id: 'rail_girls_stage_front', minX: -46.46, maxX: -40.54, minZ: -23.02, maxZ: -22.8 },
+  { id: 'rail_girls_stairs_w_s', minX: -49.24, maxX: -46.4, minZ: -23.1, maxZ: -22.9 },
+  { id: 'rail_girls_stairs_w_n', minX: -49.24, maxX: -46.4, minZ: -25.2, maxZ: -25.0 },
+  { id: 'rail_girls_stairs_e_s', minX: -40.6, maxX: -37.76, minZ: -23.1, maxZ: -22.9 },
+  { id: 'rail_girls_stairs_e_n', minX: -40.6, maxX: -37.76, minZ: -25.2, maxZ: -25.0 },
 
   // Basement Central Hall Perimeter Walls & Fixtures (maxY: -0.35 so ground/lobby never collide!)
   { id: 'basement_hall_east', minX: 2.78, maxX: 3.12, minZ: -34.1, maxZ: -24.5, maxY: -0.35 },
@@ -538,26 +554,26 @@ export const CAMPUS_COLLIDERS: AABBCollider[] = [
   { id: 'tree_north_green_3', minX: 18.32, maxX: 19.08, minZ: -19.48, maxZ: -18.72 },
   { id: 'tree_mosque_cypress_s', minX: -24.95, maxX: -23.95, minZ: 19.65, maxZ: 20.55 },
   { id: 'tree_mosque_cypress_n', minX: -24.95, maxX: -23.45, minZ: 15.45, maxZ: 16.6 },
-  { id: 'tree_east_autumn_1', minX: 29.68, maxX: 31.1, minZ: -13.22, maxZ: -12.38 },
-  { id: 'tree_east_autumn_2', minX: 29.68, maxX: 31.1, minZ: -8.62, maxZ: -7.78 },
-  { id: 'tree_east_autumn_3', minX: 29.68, maxX: 31.1, minZ: -4.02, maxZ: -3.18 },
-  { id: 'tree_east_autumn_4', minX: 29.68, maxX: 31.1, minZ: 0.38, maxZ: 1.22 },
-  { id: 'tree_east_autumn_5', minX: 29.68, maxX: 31.1, minZ: 4.78, maxZ: 5.62 },
-  { id: 'tree_south_autumn_1', minX: -18.5, maxX: -17.7, minZ: 21.4, maxZ: 22.2 },
-  { id: 'tree_south_autumn_2', minX: -14.2, maxX: -13.4, minZ: 21.7, maxZ: 22.5 },
-  { id: 'tree_south_autumn_3', minX: -6.9, maxX: -6.1, minZ: 21.7, maxZ: 22.5 },
-  { id: 'tree_south_autumn_4', minX: -1.2, maxX: -0.4, minZ: 21.7, maxZ: 22.5 },
+  { id: 'tree_east_autumn_1', minX: 29.85, maxX: 31.1, minZ: -13.4, maxZ: -12.6 },
+  { id: 'tree_east_autumn_2', minX: 29.85, maxX: 31.1, minZ: -10.6, maxZ: -9.8 },
+  { id: 'tree_east_autumn_3', minX: 29.85, maxX: 31.1, minZ: -8.4, maxZ: -7.6 },
+  { id: 'tree_east_autumn_4', minX: 29.85, maxX: 31.1, minZ: -4.55, maxZ: -3.75 },
+  { id: 'tree_east_autumn_5', minX: 29.85, maxX: 31.1, minZ: -0.4, maxZ: 0.4 },
+  { id: 'tree_south_autumn_1', minX: -19.25, maxX: -18.45, minZ: 21.15, maxZ: 21.95 },
+  { id: 'tree_south_autumn_2', minX: -15.05, maxX: -14.25, minZ: 21.25, maxZ: 22.05 },
+  { id: 'tree_south_autumn_3', minX: -6.6, maxX: -5.8, minZ: 21.25, maxZ: 22.05 },
+  { id: 'tree_south_autumn_4', minX: -0.85, maxX: -0.05, minZ: 21.25, maxZ: 22.05 },
 
-  // Sports Equipment, Mini-Tennis Net, Centered Volleyball Posts, Flagpoles & Ping-Pong Tables
+  // Sports Equipment, Mini-Tennis Net, Centered Volleyball Posts, Flagpoles & Ping-Pong Tables (in front of Blue Conex X=12.55!)
   { id: 'futsal_goal_north', minX: -18.3, maxX: -15.1, minZ: -17.9, maxZ: -16.5 },
   { id: 'futsal_goal_south', minX: -18.3, maxX: -15.1, minZ: 14.1, maxZ: 15.5 },
   { id: 'bball_hoop_north', minX: 11.1, maxX: 12.9, minZ: -15.5, maxZ: -14.6 },
   { id: 'bball_hoop_south', minX: 11.1, maxX: 12.9, minZ: 14.6, maxZ: 15.5 },
   { id: 'east_mini_tennis_net', minX: 23.15, maxX: 27.25, minZ: -0.18, maxZ: 0.18 },
-  { id: 'pingpong_north', minX: 17.2, maxX: 20.0, minZ: 16.55, maxZ: 18.25 },
-  { id: 'pingpong_south', minX: 17.2, maxX: 20.0, minZ: 19.15, maxZ: 20.85 },
-  { id: 'hs_flagpole_w', minX: 21.84, maxX: 22.16, minZ: -16.41, maxZ: -16.09 },
-  { id: 'hs_flagpole_e', minX: 25.29, maxX: 25.61, minZ: -16.41, maxZ: -16.09 },
+  { id: 'pingpong_north', minX: 11.15, maxX: 13.95, minZ: 16.65, maxZ: 18.35 },
+  { id: 'pingpong_south', minX: 11.15, maxX: 13.95, minZ: 19.25, maxZ: 20.95 },
+  { id: 'hs_flagpole_w', minX: 19.94, maxX: 20.26, minZ: -16.41, maxZ: -16.09 },
+  { id: 'hs_flagpole_e', minX: 25.49, maxX: 25.81, minZ: -16.41, maxZ: -16.09 },
 
   // High School Curb Planter Zone, Orange Recycling Bin & SE WC Privacy Screen
   { id: 'hs_curb_trees', minX: 26.2, maxX: 30.8, minZ: -18.7, maxZ: -17.1 },
@@ -591,8 +607,8 @@ export const CAMPUS_COLLIDERS: AABBCollider[] = [
 
   // Girls' Elementary School Buildings, Perimeter Walls, Planters, Fences, Columns & Aligned Sports Props
   { id: 'girls_main_building', minX: -65.0, maxX: -27.4, minZ: -33.5, maxZ: -27.1, minY: -0.35 },
-  { id: 'girls_planter_ne', minX: -37.25, maxX: -30.15, minZ: -27.1, maxZ: -26.28 },
-  { id: 'girls_planter_nw', minX: -63.85, maxX: -50.15, minZ: -27.1, maxZ: -26.28 },
+  { id: 'girls_planter_ne', minX: -37.25, maxX: -30.15, minZ: -27.1, maxZ: -26.32 },
+  { id: 'girls_planter_nw', minX: -63.85, maxX: -50.15, minZ: -27.1, maxZ: -26.32 },
   { id: 'girls_north_bench_w', minX: -61.2, maxX: -59.6, minZ: -25.8, maxZ: -25.3 },
   { id: 'girls_north_bench_e', minX: -55.3, maxX: -53.7, minZ: -25.8, maxZ: -25.3 },
   { id: 'girls_rockery_fenced', minX: -31.12, maxX: -27.4, minZ: -22.22, maxZ: -15.98 },
@@ -654,7 +670,7 @@ export const VIEWPOINTS: ViewpointConfig[] = [
   { id: 'girls_yard', label: 'حیاط دبستان دخترانه', pos: [-43.5, -3.5], yaw: 0.05, pitch: 0.06 },
   { id: 'girls_passage', label: 'ورودی مدرسه دخترانه', pos: [-23.6, -25.85], yaw: Math.PI / 2, pitch: 0.02 },
   { id: 'buffet', label: 'بوفه و کانکس‌ها', pos: [7.6, 14.8], yaw: Math.PI + 0.12, pitch: 0.02 },
-  { id: 'tech', label: 'فناوری و پینگ‌پنگ', pos: [12.8, 18.6], yaw: -Math.PI / 2, pitch: 0.05 },
+  { id: 'tech', label: 'سرویس بهداشتی و پینگ‌پنگ', pos: [16.8, 15.6], yaw: Math.PI - 0.35, pitch: 0.04 },
   { id: 'highschool', label: 'ورودی متوسطه دوم', pos: [24.2, -9.2], yaw: -0.05, pitch: 0.07 },
   { id: 'basketball', label: 'زمین بسکتبال', pos: [12.0, 9.8], yaw: 0.0, pitch: 0.04 },
   { id: 'futsal', label: 'زمین فوتبال', pos: [-16.7, 1.0], yaw: 0.05, pitch: 0.03 },

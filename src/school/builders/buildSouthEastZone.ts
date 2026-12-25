@@ -3,7 +3,19 @@ import { createACUnit, createContactShadow, createFramedBarredWindow } from '../
 import type { SchoolMaterials } from '../materials';
 import type { SchoolTextures } from '../textures';
 
-export function buildSouthEastZone(scene: THREE.Scene, T: SchoolTextures, M: SchoolMaterials): void {
+export interface SouthEastZoneResult {
+  group: THREE.Group;
+  buffetHitboxMesh: THREE.Mesh;
+  buffetVendorAnchor: [number, number, number];
+  buffetShutterPivot: THREE.Group;
+  buffetCounterSnacksGroup: THREE.Group;
+}
+
+export function buildSouthEastZone(
+  scene: THREE.Scene,
+  T: SchoolTextures,
+  M: SchoolMaterials
+): SouthEastZoneResult {
   const group = new THREE.Group();
   group.name = 'southeast_and_kiosks';
 
@@ -255,7 +267,7 @@ export function buildSouthEastZone(scene: THREE.Scene, T: SchoolTextures, M: Sch
     seGroup.add(blk);
   }
 
-  // West Facade Details: WC White Ribbed Partition Screen (clear of seGround X=25.9!), Tech Sign & 2 Scalloped Awnings
+  // West Facade Details: Open Restroom ("سرویس بهداشتی باز") behind White Ribbed Screen + Washbasins, Mirror & Plaque!
   const wcScreenNorth = new THREE.Mesh(new THREE.BoxGeometry(0.95, 2.35, 0.12), corrWhiteMat);
   wcScreenNorth.position.set(25.4, 1.54, 17.66);
   wcScreenNorth.castShadow = true;
@@ -272,9 +284,29 @@ export function buildSouthEastZone(scene: THREE.Scene, T: SchoolTextures, M: Sch
     seGroup.add(rib);
   }
 
-  // "فناوری شماره ۲" Blue Plaque on West Upper Edge
+  // Open Restroom tiled splashback, 3 washbasins, faucets & mirror neatly mounted along X = 25.88 behind ribbed screen
+  const seWcTileMat = new THREE.MeshStandardMaterial({ color: 0xffffff, map: T.corridorTile, roughness: 0.34 });
+  const seWcCeramicMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.2, metalness: 0.08 });
+  const seWcMirrorMat = new THREE.MeshStandardMaterial({ color: 0xcbe4f9, roughness: 0.08, metalness: 0.72 });
+  const seWcSplash = new THREE.Mesh(new THREE.PlaneGeometry(2.52, 2.2), seWcTileMat);
+  seWcSplash.rotation.y = -Math.PI / 2;
+  seWcSplash.position.set(25.86, 1.48, 18.95);
+  seGroup.add(seWcSplash);
+  const seWcMirror = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.62, 2.1), seWcMirrorMat);
+  seWcMirror.position.set(25.83, 1.82, 18.95);
+  seGroup.add(seWcMirror);
+  [18.2, 18.95, 19.7].forEach((bz) => {
+    const basin = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.16, 0.44), seWcCeramicMat);
+    basin.position.set(25.68, 1.22, bz);
+    seGroup.add(basin);
+    const faucet = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.08, 0.03), M.chrome);
+    faucet.position.set(25.75, 1.34, bz);
+    seGroup.add(faucet);
+  });
+
+  // "سرویس بهداشتی" Blue Plaque on West Upper Edge (replaced old فناوری شماره ۲!)
   const techSign = new THREE.Mesh(
-    new THREE.BoxGeometry(0.08, 0.36, 1.16),
+    new THREE.BoxGeometry(0.08, 0.38, 1.26),
     [
       M.darkMetal,
       new THREE.MeshStandardMaterial({ color: 0xffffff, map: T.techSign, roughness: 0.88, metalness: 0.0 }),
@@ -284,7 +316,7 @@ export function buildSouthEastZone(scene: THREE.Scene, T: SchoolTextures, M: Sch
       M.darkMetal,
     ]
   );
-  techSign.position.set(25.24, 3.38, 22.1);
+  techSign.position.set(25.24, 3.38, 18.95);
   seGroup.add(techSign);
 
   // Two Scalloped Veranda Awnings (legs cleanly grounded on veranda top Y = 0.36 up to Y = 2.48!)
@@ -408,23 +440,60 @@ export function buildSouthEastZone(scene: THREE.Scene, T: SchoolTextures, M: Sch
   blueGroup.add(bAc);
   group.add(blueGroup);
 
-  // 3. Chamfered Turquoise School Buffet (X: 3.4..8.2, Z: 22.2..25.0 — matches Photos 2 & 15!)
+  // 3. Chamfered Turquoise Donut Buffet (X: 3.4..8.2, Z: 22.2..25.0) — WITH OPEN SERVING WINDOW FOR REAL VRM VENDOR!
   const buffetGroup = new THREE.Group();
+  buffetGroup.name = 'donut_buffet_kiosk';
   buffetGroup.position.set(5.8, 0, 23.6);
   const turqMat = new THREE.MeshStandardMaterial({ color: 0x45a3b5, roughness: 0.52 });
   const buffetFaceMat = new THREE.MeshStandardMaterial({ color: 0xffffff, map: T.buffetFront, roughness: 0.48 });
+  const buffetInteriorMat = new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.68 });
+  const counterWoodMat = new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.46 });
 
-  // Main Buffet Block (slightly inset on East to accommodate authentic chamfered corner window!)
-  const buffetMain = new THREE.Mesh(
-    new THREE.BoxGeometry(4.1, 2.76, 2.8),
+  // Solid West Half of Buffet (local X: -2.40..-0.08) keeping the iconic Donut mural intact!
+  const buffetWest = new THREE.Mesh(
+    new THREE.BoxGeometry(2.32, 2.76, 2.8),
     [turqMat, turqMat, M.whiteMetal, turqMat, turqMat, buffetFaceMat]
   );
-  buffetMain.position.set(-0.35, 1.38, 0);
-  buffetMain.castShadow = true;
-  buffetMain.receiveShadow = true;
-  buffetGroup.add(buffetMain);
+  buffetWest.position.set(-1.24, 1.38, 0);
+  buffetWest.castShadow = true;
+  buffetWest.receiveShadow = true;
+  buffetGroup.add(buffetWest);
 
-  // Angled East Wing of Buffet (45-degree chamfer matching Photo 2 & 15)
+  // Rear Back Wall behind the open Serving Window Cavity (local X: -0.08..+1.70, local Z: +0.20..+1.40)
+  const buffetBack = new THREE.Mesh(new THREE.BoxGeometry(1.78, 2.76, 1.2), turqMat);
+  buffetBack.position.set(0.81, 1.38, 0.8);
+  buffetBack.castShadow = true;
+  buffetGroup.add(buffetBack);
+
+  // Lower Counter Wall under Serving Window (local X: -0.08..+1.52, Y: 0..1.16, Z: -1.40..+0.20)
+  const buffetLowerCounter = new THREE.Mesh(new THREE.BoxGeometry(1.6, 1.16, 1.6), turqMat);
+  buffetLowerCounter.position.set(0.72, 0.58, -0.6);
+  buffetLowerCounter.castShadow = true;
+  buffetGroup.add(buffetLowerCounter);
+
+  // Upper Header above Serving Window (Y: 2.38..2.76)
+  const buffetHeader = new THREE.Mesh(new THREE.BoxGeometry(1.62, 0.38, 1.6), turqMat);
+  buffetHeader.position.set(0.72, 2.57, -0.6);
+  buffetGroup.add(buffetHeader);
+
+  // Warm illuminated interior cavity backdrop + ceiling LED bar so VRM vendor is brightly visible!
+  const buffetCavityBack = new THREE.Mesh(new THREE.PlaneGeometry(1.56, 1.26), buffetInteriorMat);
+  buffetCavityBack.rotation.y = Math.PI;
+  buffetCavityBack.position.set(0.7, 1.76, 0.18);
+  buffetGroup.add(buffetCavityBack);
+  const buffetCavityLed = new THREE.Mesh(
+    new THREE.BoxGeometry(1.26, 0.04, 0.16),
+    new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      emissive: 0xfff3c4,
+      emissiveIntensity: 1.15,
+      roughness: 0.2,
+    })
+  );
+  buffetCavityLed.position.set(0.7, 2.35, -0.78);
+  buffetGroup.add(buffetCavityLed);
+
+  // Angled East Wing of Buffet (45-degree chamfer)
   const chamferBlock = new THREE.Mesh(
     new THREE.BoxGeometry(1.15, 2.76, 2.05),
     [
@@ -436,31 +505,88 @@ export function buildSouthEastZone(scene: THREE.Scene, T: SchoolTextures, M: Sch
       new THREE.MeshStandardMaterial({ color: 0xffffff, map: T.buffetAngled, roughness: 0.48 }),
     ]
   );
-  chamferBlock.position.set(1.78, 1.38, 0.22);
-  chamferBlock.rotation.y = -0.32;
+  chamferBlock.position.set(1.76, 1.38, -0.14);
+  chamferBlock.rotation.y = -0.26;
   chamferBlock.castShadow = true;
   buffetGroup.add(chamferBlock);
 
-  // Crisp 3D White Serving Window Frame & Horizontal Security Bars on Buffet North Face
-  const bwFrameTop = new THREE.Mesh(new THREE.BoxGeometry(1.48, 0.06, 0.07), M.whiteMetal);
-  bwFrameTop.position.set(0.68, 2.36, -1.42);
+  // Crisp White Serving Window Frame + Wide Wooden Serving Shelf + 3 Display Snacks on Counter!
+  const bwFrameTop = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.07, 0.08), M.whiteMetal);
+  bwFrameTop.position.set(0.7, 2.38, -1.41);
   buffetGroup.add(bwFrameTop);
-  const bwFrameBot = new THREE.Mesh(new THREE.BoxGeometry(1.52, 0.07, 0.1), M.whiteMetal);
-  bwFrameBot.position.set(0.68, 1.32, -1.43);
-  buffetGroup.add(bwFrameBot);
-  for (let by = 1.48; by <= 2.24; by += 0.18) {
-    const bar = new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.026, 0.036), M.whiteMetal);
-    bar.position.set(0.68, by, -1.425);
-    buffetGroup.add(bar);
+  const bwCounterShelf = new THREE.Mesh(new THREE.BoxGeometry(1.62, 0.08, 0.46), counterWoodMat);
+  bwCounterShelf.position.set(0.7, 1.18, -1.34);
+  bwCounterShelf.castShadow = true;
+  buffetGroup.add(bwCounterShelf);
+  [-0.08, 1.48].forEach((fx) => {
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.07, 1.24, 0.08), M.whiteMetal);
+    post.position.set(fx, 1.78, -1.41);
+    buffetGroup.add(post);
+  });
+
+  // Ribbed rolling metal shutter hinged from top frame (closed until Legend trophy is earned!)
+  const buffetShutterPivot = new THREE.Group();
+  buffetShutterPivot.name = 'buffet_rolling_shutter';
+  buffetShutterPivot.position.set(0.7, 2.35, -1.42);
+  const shutterMat = new THREE.MeshStandardMaterial({
+    color: 0xcbd5e1,
+    metalness: 0.62,
+    roughness: 0.36,
+  });
+  const shutterRibMat = new THREE.MeshStandardMaterial({
+    color: 0x94a3b8,
+    metalness: 0.58,
+    roughness: 0.42,
+  });
+  const shutterH = 1.15;
+  const shutterBody = new THREE.Mesh(new THREE.BoxGeometry(1.5, shutterH, 0.045), shutterMat);
+  shutterBody.position.set(0, -shutterH / 2, 0);
+  shutterBody.castShadow = true;
+  buffetShutterPivot.add(shutterBody);
+  for (let si = 0; si < 9; si++) {
+    const slat = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.024, 0.06), shutterRibMat);
+    slat.position.set(0, -0.08 - si * 0.125, -0.008);
+    buffetShutterPivot.add(slat);
   }
+  const shutterHandleBar = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.035, 0.08), M.darkMetal);
+  shutterHandleBar.position.set(0, -shutterH + 0.06, -0.022);
+  buffetShutterPivot.add(shutterHandleBar);
+  buffetGroup.add(buffetShutterPivot);
+
+  // Mini 3D display snacks neatly lined up on the buffet counter (hidden until unlocked!)
+  const buffetCounterSnacksGroup = new THREE.Group();
+  buffetCounterSnacksGroup.name = 'buffet_counter_snacks';
+
+  const dispDonut = new THREE.Mesh(
+    new THREE.TorusGeometry(0.065, 0.028, 10, 18),
+    new THREE.MeshStandardMaterial({ color: 0x5c2d16, roughness: 0.4 })
+  );
+  dispDonut.rotation.x = Math.PI / 2;
+  dispDonut.position.set(0.24, 1.25, -1.36);
+  buffetCounterSnacksGroup.add(dispDonut);
+
+  const dispSand = new THREE.Mesh(
+    new THREE.BoxGeometry(0.18, 0.075, 0.11),
+    new THREE.MeshStandardMaterial({ color: 0xe6b672, roughness: 0.72 })
+  );
+  dispSand.position.set(0.7, 1.26, -1.36);
+  buffetCounterSnacksGroup.add(dispSand);
+
+  const dispJuice = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.044, 0.036, 0.14, 12),
+    new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.25 })
+  );
+  dispJuice.position.set(1.14, 1.29, -1.36);
+  buffetCounterSnacksGroup.add(dispJuice);
+  buffetGroup.add(buffetCounterSnacksGroup);
 
   // Overhanging White Roof Fascia
-  const buffetRoof = new THREE.Mesh(new THREE.BoxGeometry(5.1, 0.22, 3.15), M.whiteMetal);
+  const buffetRoof = new THREE.Mesh(new THREE.BoxGeometry(5.15, 0.22, 3.15), M.whiteMetal);
   buffetRoof.position.set(0.0, 2.86, 0.0);
   buffetRoof.castShadow = true;
   buffetGroup.add(buffetRoof);
 
-  // Roof Floodlight & Pole (seen in Photos 2 & 15)
+  // Roof Floodlight & Pole
   const roofPole = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.72, 6), M.darkMetal);
   roofPole.position.set(-0.15, 3.3, -0.75);
   buffetGroup.add(roofPole);
@@ -474,8 +600,24 @@ export function buildSouthEastZone(scene: THREE.Scene, T: SchoolTextures, M: Sch
   turqGate.castShadow = true;
   buffetGroup.add(turqGate);
 
+  // Generous invisible clickable hitbox covering the serving window + VRM vendor so clicking opens the Buffet Shop!
+  const buffetHitboxMesh = new THREE.Mesh(
+    new THREE.BoxGeometry(2.2, 2.1, 1.6),
+    new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })
+  );
+  buffetHitboxMesh.name = 'buffet_shop_hitbox';
+  buffetHitboxMesh.position.set(0.7, 1.55, -1.05);
+  buffetGroup.add(buffetHitboxMesh);
+
   buffetGroup.add(createContactShadow(2.7, 1.6, M));
   group.add(buffetGroup);
 
   scene.add(group);
+  return {
+    group,
+    buffetHitboxMesh,
+    buffetVendorAnchor: [5.8 + 0.7, 0.74, 23.6 - 0.65],
+    buffetShutterPivot,
+    buffetCounterSnacksGroup,
+  };
 }

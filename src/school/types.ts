@@ -13,9 +13,11 @@ export type ViewpointId =
   | 'basketball'
   | 'futsal'
   | 'mosque'
-  | 'basement';
+  | 'basement'
+  | 'basement_central'
+  | 'sadra_hall';
 
-export type ActiveZone = 'outside' | 'lobby' | 'avicenna';
+export type ActiveZone = 'outside' | 'lobby' | 'avicenna' | 'basement' | 'sadra';
 
 export type LightingMode = 'iran-live' | 'morning' | 'sunny' | 'golden' | 'night';
 
@@ -103,6 +105,8 @@ export interface ViewpointConfig {
   id: ViewpointId;
   label: string;
   pos: [number, number];
+  /** Optional spawn floor elevation (e.g. -1.4 for underground Basement & Sadra Hall viewpoints). */
+  spawnY?: number;
   yaw: number;
   pitch: number;
 }
@@ -118,6 +122,12 @@ export interface SeatPoint {
   aisleX: number;
   aisleZ: number;
   yaw: number;
+  /** Optional Persian display label shown in the sit/stand HUD bar. */
+  label?: string;
+  /** Optional eye height above floor elevation `y` while seated (defaults to 1.04m). */
+  sitEyeHeight?: number;
+  /** True only for Avicenna Hall seats that trigger the 3-Act Stage Portal Vortex sequence. */
+  triggersPortal?: boolean;
 }
 
 export interface AABBCollider {
@@ -126,9 +136,9 @@ export interface AABBCollider {
   maxX: number;
   minZ: number;
   maxZ: number;
-  /** Optional height cap — if the player is standing above this Y, they can pass over (used for stairs/curbs). */
+  /** Optional height cap — if the player is standing at or above this Y, they pass over it. */
   maxY?: number;
-  /** Optional minimum Y — if the player is below this Y, collider applies (default 0). */
+  /** Optional minimum Y — if the player is standing below this Y, collider is ignored (for upper stories). */
   minY?: number;
 }
 
@@ -149,6 +159,8 @@ export interface WalkableZone {
   maxX: number;
   minZ: number;
   maxZ: number;
+  /** Multi-level floor tag: 'basement' only applies underground, 'transition' connects stories, default is surface/lobby. */
+  level?: 'surface' | 'basement' | 'transition';
   heightAt: (x: number, z: number) => number;
 }
 
@@ -157,3 +169,14 @@ export interface MoveResult {
   z: number;
   groundY: number;
 }
+
+export interface LightSlotConfig {
+  x: number;
+  y: number;
+  z: number;
+  color: number;
+  intensity: number;
+  distance: number;
+  decay: number;
+}
+

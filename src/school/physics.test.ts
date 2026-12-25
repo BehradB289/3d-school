@@ -15,10 +15,11 @@ import {
   getEffectiveHour,
   getTehranTimeInfo,
 } from './iranTimeLighting';
-import { PLAYER_EYE_HEIGHT, STRUCTURAL_BOXES, VIEWPOINTS } from './layoutData';
+import { CAMPUS_COLLIDERS, PLAYER_EYE_HEIGHT, PLAYER_RADIUS, STRUCTURAL_BOXES, VIEWPOINTS } from './layoutData';
 import {
   auditStructuralOverlaps,
   computeBidirectionalDoorStep,
+  evaluatePortalVisibility,
   expDamp,
   getActiveZone,
   getGroundHeight,
@@ -43,14 +44,15 @@ test('zero structural buildings, walls, or kiosks interpenetrate each other acro
   );
 });
 
-test('all 15 viewpoints spawn within bounds and outside every solid collider', () => {
-  assert.equal(VIEWPOINTS.length, 15);
+test('all 17 viewpoints spawn within bounds and outside every solid collider at their spawn elevation', () => {
+  assert.equal(VIEWPOINTS.length, 17);
   for (const vp of VIEWPOINTS) {
     const [x, z] = vp.pos;
+    const y = vp.spawnY ?? 0;
     assert.equal(
-      isPointClear(x, z),
+      isPointClear(x, z, PLAYER_RADIUS, CAMPUS_COLLIDERS, y),
       true,
-      `Viewpoint "${vp.id}" at (${x}, ${z}) intersects a collider or is out of bounds`
+      `Viewpoint "${vp.id}" at (${x}, ${z}, y=${y}) intersects a collider or is out of bounds`
     );
   }
   const passageVp = VIEWPOINTS.find((v) => v.id === 'girls_passage');
@@ -187,13 +189,13 @@ test('player walks seamlessly from lobby down all 14 stepped tiers of expanded A
   assert.equal(isPointClear(14.0, -35.6), true, 'Auditorium center aisle must remain clear');
 });
 
-test('interior vitrines, reception desk, and lobby walls block clipping while Avicenna Hall approach stays open', () => {
-  assert.equal(isPointClear(-5.4, -25.0), false, 'West glass vitrines should be solid');
-  assert.equal(isPointClear(2.4, -22.5), false, 'East reception desk should be solid');
-  assert.equal(isPointClear(-1.5, -38.5), false, 'Grand staircase must be blocked');
-  assert.equal(isPointClear(-4.5, -39.0), false, 'Left descending stairwell rail should block falling');
-  assert.equal(isPointClear(1.5, -39.0), false, 'Right descending stairwell rail should block falling');
-  assert.equal(isPointClear(1.6, -35.6), true, 'Space directly in front of Avicenna Hall door must be clear');
+test('interior vitrines, reception desk, and ascending grand stairs stay solid while BOTH Left & Right descending stairwells and Avicenna approach stay open', () => {
+  assert.equal(isPointClear(-5.4, -25.0, PLAYER_RADIUS, CAMPUS_COLLIDERS, 1.4), false, 'West glass vitrines should be solid');
+  assert.equal(isPointClear(2.4, -22.5, PLAYER_RADIUS, CAMPUS_COLLIDERS, 1.4), false, 'East reception desk should be solid');
+  assert.equal(isPointClear(-1.5, -38.5, PLAYER_RADIUS, CAMPUS_COLLIDERS, 1.4), false, 'Central ascending grand staircase must stay blocked at Lobby level');
+  assert.equal(isPointClear(-4.55, -39.0, PLAYER_RADIUS, CAMPUS_COLLIDERS, 1.4), true, 'Left descending stairwell to Basement Central must be open');
+  assert.equal(isPointClear(1.55, -39.0, PLAYER_RADIUS, CAMPUS_COLLIDERS, 1.4), true, 'Right descending stairwell to Basement Central must also be open');
+  assert.equal(isPointClear(1.6, -35.6, PLAYER_RADIUS, CAMPUS_COLLIDERS, 1.4), true, 'Space directly in front of Avicenna Hall door must be clear');
 });
 
 test('player is blocked by solid building walls, Girls School rockery, kiosks, and ping-pong tables', () => {
@@ -451,4 +453,208 @@ test('5-chapter storyline dashed floor paths stay completely obstacle-free and a
   // Sitting on any chair jumps to final chapter
   assert.equal(evaluateStoryProgress(0, 12.0, -35.6, 'avicenna', true), 4);
 });
+
+test('player walks seamlessly down exterior حوزه مرکزی stairs through flush SW glass doors into Basement Central Hall', () => {
+  let x = -14.8;
+  let z = -25.55;
+  let y = 0;
+
+  for (let i = 0; i < 42; i++) {
+    const res = resolvePlayerPosition(x, z, x + 0.25, z, y);
+    x = res.x;
+    z = res.z;
+    y = res.groundY;
+  }
+
+  assert.ok(x > -6.5, `Expected player deep inside Basement Central Hall, stopped at x=${x}`);
+  assert.equal(y, -1.4, `Expected Basement Central elevation -1.4m, got ${y}`);
+  assert.equal(getActiveZone(x, z, y), 'basement');
+
+  // Verify outdoor campuses are culled when inside Basement or Sadra Hall
+  assert.equal(shouldRenderBoysCampus('walk', 'basement', x, z), false);
+  assert.equal(shouldRenderGirlsCampus('walk', 'basement', x, z), false);
+  assert.equal(shouldRenderBoysCampus('walk', 'sadra', -22.6, -40.4), false);
+  assert.equal(shouldRenderGirlsCampus('walk', 'sadra', -22.6, -40.4), false);
+});
+
+test('BOTH Left and Right Main Lobby descending stairs converge onto checkered mid-landing and descend central flight into Basement', () => {
+  for (const startX of [-4.55, 1.55]) {
+    let x = startX;
+    let z = -36.5;
+    let y = 1.4;
+
+    // 1. Descend Side Flight North (Z: -36.5 -> -41.4, Y: 1.4 -> 0.0)
+    for (let i = 0; i < 24; i++) {
+      const res = resolvePlayerPosition(x, z, x, z - 0.22, y);
+      x = res.x;
+      z = res.z;
+      y = res.groundY;
+    }
+    assert.ok(z < -40.8, `Side startX=${startX}: expected checkered mid-landing, stopped at z=${z}`);
+    assert.equal(y, 0.0, `Side startX=${startX}: expected mid-landing elevation 0.0m, got ${y}`);
+
+    // 2. Walk across full-width checkered mid-landing toward center X = -1.50
+    const stepX = startX < -1.5 ? 0.2 : -0.2;
+    for (let i = 0; i < 16; i++) {
+      const nextX = Math.abs(x - -1.5) < 0.2 ? -1.5 : x + stepX;
+      const res = resolvePlayerPosition(x, z, nextX, z, y);
+      x = res.x;
+      z = res.z;
+      y = res.groundY;
+    }
+    assert.ok(Math.abs(x - -1.5) < 0.25, `Side startX=${startX}: expected aligned with central flight X=-1.5, got x=${x}`);
+    assert.equal(y, 0.0);
+
+    // 3. Descend wide central flight South directly under grand stairs into Basement Central Hall (Y: 0.0 -> -1.4)
+    for (let i = 0; i < 32; i++) {
+      const res = resolvePlayerPosition(x, z, x, z + 0.22, y);
+      x = res.x;
+      z = res.z;
+      y = res.groundY;
+    }
+    assert.ok(z > -36.2, `Side startX=${startX}: expected inside Basement Central Hall, stopped at z=${z}`);
+    assert.equal(y, -1.4, `Side startX=${startX}: expected Basement floor -1.4m, got ${y}`);
+    assert.equal(getActiveZone(x, z, y), 'basement');
+  }
+});
+
+test('Left (East) Corridor has Bank ATM in corridor path while keeping 1.9m walkway clear, and Right (West) Corridor enters Sadra Hall', () => {
+  // 1. ATM stands solid INSIDE the South entrance path of the Left Corridor while Left Corridor walkway stays wide open!
+  assert.equal(isPointClear(3.24, -34.48, PLAYER_RADIUS, CAMPUS_COLLIDERS, -1.4), false, 'ATM inside Left Corridor path must be solid');
+  let lx = 0.8;
+  let lz = -35.85;
+  let ly = -1.4;
+  for (let i = 0; i < 42; i++) {
+    const res = resolvePlayerPosition(lx, lz, lx + 0.22, lz, ly);
+    lx = res.x;
+    lz = res.z;
+    ly = res.groundY;
+  }
+  assert.ok(lx > 8.2, `Expected player to walk deep into Left (East) Corridor past ATM, stopped at x=${lx}`);
+  assert.equal(ly, -1.4);
+  assert.equal(getActiveZone(lx, lz, ly), 'basement');
+
+  // 2. Walk West down Right (Sadra) Corridor (Z = -35.45) to Sadra doorway X = -16.20
+  let x = -7.0;
+  let z = -35.45;
+  let y = -1.4;
+  for (let i = 0; i < 42; i++) {
+    const res = resolvePlayerPosition(x, z, x - 0.22, z, y);
+    x = res.x;
+    z = res.z;
+    y = res.groundY;
+  }
+  assert.ok(x < -15.8 && x > -16.6, `Expected player near Sadra doorway X=-16.2, got x=${x}`);
+  assert.equal(y, -1.4);
+  assert.equal(getActiveZone(x, z, y), 'basement');
+
+  // 3. Step North through the animated `سالن جلسات صدرا (2P13)` doorway into Sadra Hall
+  for (let i = 0; i < 16; i++) {
+    const res = resolvePlayerPosition(x, z, x, z - 0.2, y);
+    x = res.x;
+    z = res.z;
+    y = res.groundY;
+  }
+  assert.ok(z < -38.0, `Expected player inside Sadra Conference Hall, stopped at z=${z}`);
+  assert.equal(y, -1.4);
+  assert.equal(getActiveZone(x, z, y), 'sadra');
+
+  // 4. Verify relocated Sadra executive conference table is solid while aisles remain wide open
+  assert.equal(isPointClear(-22.6, -40.4, PLAYER_RADIUS, CAMPUS_COLLIDERS, -1.4), false, 'Sadra conference table must be solid');
+  assert.equal(isPointClear(-22.6, -38.35, PLAYER_RADIUS, CAMPUS_COLLIDERS, -1.4), true, 'Sadra South aisle must be clear');
+  assert.equal(isPointClear(-22.6, -42.45, PLAYER_RADIUS, CAMPUS_COLLIDERS, -1.4), true, 'Sadra North aisle must be clear');
+  assert.equal(isPointClear(-16.1, -38.3, PLAYER_RADIUS, CAMPUS_COLLIDERS, -1.4), true, 'Sadra entry vestibule must be clear');
+
+  // 5. Multi-level isolation: walking in Basement under Main Lobby (X=-4, Z=-26) NEVER snaps up to Y=+1.4!
+  const underLobby = resolvePlayerPosition(-5.0, -26.0, -4.0, -26.0, -1.4);
+  assert.equal(underLobby.groundY, -1.4, 'Walking under Main Lobby in Basement must stay at Y=-1.4m');
+  assert.equal(getActiveZone(underLobby.x, underLobby.z, underLobby.groundY), 'basement');
+  // And directly above at Y=+1.4m classifies as Main Lobby!
+  assert.equal(getActiveZone(-4.0, -26.0, 1.4), 'lobby');
+});
+
+test('portal visibility culling keeps every door visible from adjacent zones and never hides open rooms', () => {
+  const closed = {
+    mode: 'walk' as const,
+    mainDoorAngle: 0,
+    avDoorAngle: 0,
+    passDoorAngle: 0,
+    basementSlideProgress: 0,
+    sadraDoorAngle: 0,
+  };
+
+  // 1. Stepping far back outdoors in Boys Yard -> Basement sliding doors & Main Entrance doors STAY visible!
+  const farBoys = evaluatePortalVisibility({ ...closed, x: -19.5, z: -20.0, y: 0 });
+  assert.equal(farBoys.showBasementSlidingPortal, true, 'Basement sliding door must NOT vanish when stepping away');
+  assert.equal(farBoys.showMainEntrancePortal, true, 'Main entrance door must NOT vanish when stepping away');
+  assert.equal(farBoys.showBasement, false, 'Distant basement interior should still be culled behind closed glass');
+  assert.equal(farBoys.showBasementInteriorOccluder, true, 'Frosted interior occluder backs closed culled basement glass');
+
+  // 2. When Basement sliding door is open -> Basement interior MUST stay visible and occluder MUST be off!
+  const openBasement = evaluatePortalVisibility({
+    ...closed,
+    x: -13.5,
+    z: -25.55,
+    y: -0.4,
+    basementSlideProgress: 0.65,
+  });
+  assert.equal(openBasement.showBasementSlidingPortal, true);
+  assert.equal(openBasement.showBasement, true, 'Open basement door must NEVER cull basement interior');
+  assert.equal(openBasement.showBasementInteriorOccluder, false, 'Occluder must NEVER show when door is open');
+
+  // 3. Standing deep inside Main Lobby -> Main Entrance doors STAY visible with bright frosted exterior occluder!
+  const deepLobby = evaluatePortalVisibility({ ...closed, x: -1.5, z: -34.0, y: 1.4 });
+  assert.equal(deepLobby.showMainEntrancePortal, true, 'Main entrance door must stay visible from deep inside lobby');
+  assert.equal(deepLobby.showAvicennaDoorPortal, true, 'Avicenna door must stay visible from anywhere inside lobby');
+  assert.equal(deepLobby.showMainBuildings, false, 'Exterior buildings culled deep inside lobby');
+  assert.equal(deepLobby.showEntranceExteriorOccluder, true, 'Frosted daylight occluder backs closed culled lobby doors');
+
+  // 4. Standing far West inside Sadra Hall -> Sadra door STAYS visible while distant corridor culls!
+  const farSadra = evaluatePortalVisibility({ ...closed, x: -29.0, z: -41.5, y: -1.4 });
+  assert.equal(farSadra.zone, 'sadra');
+  assert.equal(farSadra.showSadraDoorPortal, true, 'Sadra door must stay visible from far West of Sadra Hall');
+  assert.equal(farSadra.showBasement, false, 'Far corridor culled behind closed Sadra door');
+
+  // 5. Standing far East inside Avicenna Hall -> Avicenna doors STAY visible!
+  const farAvicenna = evaluatePortalVisibility({ ...closed, x: 24.0, z: -35.6, y: 0.07 });
+  assert.equal(farAvicenna.zone, 'avicenna');
+  assert.equal(farAvicenna.showAvicennaDoorPortal, true, 'Avicenna rear doors must stay visible from stage');
+  assert.equal(farAvicenna.showLobby, false, 'Lobby culled when far inside Avicenna Hall');
+});
+
+test('all newly solidified furniture, benches, bins, plants, heaters & flags block walking while aisles & stand-up levels stay clear', () => {
+  // 1. Main Lobby West Corridor wood bench (solid at Y=+1.4, clear underneath at Y=-1.4!)
+  assert.equal(isPointClear(-7.5, -33.9, PLAYER_RADIUS, CAMPUS_COLLIDERS, 1.4), false, 'Lobby West bench must be solid at Y=+1.4');
+  assert.equal(isPointClear(-7.5, -34.85, PLAYER_RADIUS, CAMPUS_COLLIDERS, 1.4), true, 'Lobby West bench stand-up aisle must be clear');
+
+  // 2. Basement Central, Left Corridor & Right Corridor solid props
+  assert.equal(isPointClear(-10.2, -28.5, PLAYER_RADIUS, CAMPUS_COLLIDERS, -1.4), false, 'Basement west plant must be solid');
+  assert.equal(isPointClear(2.5, -31.5, PLAYER_RADIUS, CAMPUS_COLLIDERS, -1.4), false, 'Basement east plants/bin must be solid');
+  assert.equal(isPointClear(9.9, -36.4, PLAYER_RADIUS, CAMPUS_COLLIDERS, -1.4), false, 'Left corridor heater must be solid');
+  assert.equal(isPointClear(-11.4, -34.4, PLAYER_RADIUS, CAMPUS_COLLIDERS, -1.4), false, 'Right corridor south plant must be solid');
+  assert.equal(isPointClear(-14.2, -36.5, PLAYER_RADIUS, CAMPUS_COLLIDERS, -1.4), false, 'Right corridor north plant must be solid');
+  assert.equal(isPointClear(-16.15, -34.48, PLAYER_RADIUS, CAMPUS_COLLIDERS, -1.4), false, 'Right corridor waiting chair must be solid');
+
+  // 3. Sadra Hall standing flags
+  assert.equal(isPointClear(-30.25, -38.25, PLAYER_RADIUS, CAMPUS_COLLIDERS, -1.4), false, 'Sadra SW flag must be solid');
+  assert.equal(isPointClear(-30.25, -42.55, PLAYER_RADIUS, CAMPUS_COLLIDERS, -1.4), false, 'Sadra NW flag must be solid');
+
+  // 4. Boys Courtyard benches, bins, HS orange bin & SE WC screen
+  assert.equal(isPointClear(3.1, -14.8, PLAYER_RADIUS, CAMPUS_COLLIDERS, 0), false, 'Main front bench must be solid');
+  assert.equal(isPointClear(29.8, 2.2, PLAYER_RADIUS, CAMPUS_COLLIDERS, 0), false, 'East courtyard bench must be solid');
+  assert.equal(isPointClear(-10.4, 22.25, PLAYER_RADIUS, CAMPUS_COLLIDERS, 0), false, 'South courtyard trash bin must be solid');
+  assert.equal(isPointClear(26.05, -17.45, PLAYER_RADIUS, CAMPUS_COLLIDERS, 0), false, 'HS orange recycling bin must be solid');
+  assert.equal(isPointClear(25.38, 18.93, PLAYER_RADIUS, CAMPUS_COLLIDERS, 0), false, 'SE WC privacy screen must be solid');
+
+  // 5. Girls Courtyard 4 purple trash bins
+  assert.equal(isPointClear(-30.95, -15.55, PLAYER_RADIUS, CAMPUS_COLLIDERS, 0), false, 'Girls rockery purple bin must be solid');
+  assert.equal(isPointClear(-61.5, -23.8, PLAYER_RADIUS, CAMPUS_COLLIDERS, 0), false, 'Girls west north bin must be solid');
+  assert.equal(isPointClear(-61.5, 12.8, PLAYER_RADIUS, CAMPUS_COLLIDERS, 0), false, 'Girls west south bin must be solid');
+  assert.equal(isPointClear(-33.18, 10.68, PLAYER_RADIUS, CAMPUS_COLLIDERS, 0), false, 'Girls fountain purple bin must be solid');
+
+  // 6. Standing up from Basement or Sadra chairs keeps ground elevation strictly at Y=-1.4m (never snaps up to Lobby!)
+  assert.equal(getGroundHeight(-8.7, -33.2, -1.4), -1.4, 'Basement chair stand-up aisle must stay at Y=-1.4');
+  assert.equal(getGroundHeight(-22.6, -38.35, -1.4), -1.4, 'Sadra Hall chair stand-up aisle must stay at Y=-1.4');
+});
+
 

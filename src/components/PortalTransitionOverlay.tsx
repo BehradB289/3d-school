@@ -53,7 +53,31 @@ export const PortalTransitionOverlay: React.FC<PortalTransitionOverlayProps> = (
     };
   }, [seatedSeat, portalPhase]);
 
-  if (!seatedSeat || portalPhase === 'idle') return null;
+  if (!seatedSeat) return null;
+
+  // Normal campus chairs & benches (Sadra Hall, Basement, Lobby, Courtyards): clean stand-up HUD bar, NO portal!
+  if (portalPhase === 'idle') {
+    return (
+      <div
+        dir="rtl"
+        data-testid="seated-normal-banner"
+        className="fixed bottom-6 left-1/2 -translate-x-1/2 z-40 flex items-center gap-3 bg-slate-950/92 border border-slate-400/35 rounded-2xl px-4 py-2.5 shadow-2xl max-w-[92vw]"
+      >
+        <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 shrink-0" aria-hidden="true" />
+        <span className="text-xs sm:text-sm font-bold text-slate-100 leading-snug">
+          نشسته روی {seatedSeat.label ?? 'صندلی'}
+        </span>
+        <button
+          type="button"
+          data-testid="stand-up-button"
+          onClick={onStandUp}
+          className="px-3.5 py-1.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-extrabold text-xs transition-colors cursor-pointer whitespace-nowrap shrink-0"
+        >
+          بلند شدن (Space)
+        </button>
+      </div>
+    );
+  }
 
   const isInTheaterAct = portalPhase === 'opening' || portalPhase === 'suction';
 

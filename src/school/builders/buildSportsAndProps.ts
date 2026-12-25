@@ -1,10 +1,22 @@
 import * as THREE from 'three';
-import { createContactShadow, createGoalNetGeometry, createRailSegment } from '../geometryHelpers';
+import {
+  buildSeatHitboxMesh,
+  createContactShadow,
+  createGoalNetGeometry,
+  createRailSegment,
+} from '../geometryHelpers';
 import type { SchoolMaterials } from '../materials';
+import type { SeatPoint } from '../types';
 
-export function buildSportsAndProps(scene: THREE.Scene, M: SchoolMaterials): void {
+export interface SportsAndPropsResult {
+  seats: SeatPoint[];
+  seatHitboxMesh: THREE.InstancedMesh | null;
+}
+
+export function buildSportsAndProps(scene: THREE.Scene, M: SchoolMaterials): SportsAndPropsResult {
   const group = new THREE.Group();
   group.name = 'sports_and_furniture';
+  const seats: SeatPoint[] = [];
 
   // =========================================================================
   // A. TWO ORANGE-PADDED FUTSAL GOALS (Exact match to Photos 18, 22, 27, 29)
@@ -238,7 +250,9 @@ export function buildSportsAndProps(scene: THREE.Scene, M: SchoolMaterials): voi
     g.rotation.y = rotY;
     const seatMat = getSeatMat(colorHex);
 
-    [-0.6, 0, 0.6].forEach((sx) => {
+    const cosR = Math.cos(rotY);
+    const sinR = Math.sin(rotY);
+    [-0.6, 0, 0.6].forEach((sx, colIdx) => {
       const seat = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.065, 0.48), seatMat);
       seat.position.set(sx, 0.46, 0);
       seat.castShadow = true;
@@ -248,6 +262,24 @@ export function buildSportsAndProps(scene: THREE.Scene, M: SchoolMaterials): voi
       back.rotation.x = -0.14;
       back.castShadow = true;
       g.add(back);
+
+      const wx = x + sx * cosR;
+      const wz = z - sx * sinR;
+      seats.push({
+        id: seats.length,
+        row: 0,
+        col: colIdx,
+        side: 'north',
+        x: wx,
+        y: 0,
+        z: wz,
+        aisleX: wx + sinR * 0.95,
+        aisleZ: wz + cosR * 0.95,
+        yaw: rotY + Math.PI,
+        label: 'نیمکت حیاط مدرسه پسرانه',
+        sitEyeHeight: 1.04,
+        triggersPortal: false,
+      });
     });
 
     // Crossbar & legs
@@ -305,5 +337,11 @@ export function buildSportsAndProps(scene: THREE.Scene, M: SchoolMaterials): voi
   createBin(6.3, -17.6, 0x166534);
   createBin(30.35, -14.8, 0x1d4ed8);
 
+  const seatHitboxMesh = buildSeatHitboxMesh(seats, 'boys_bench_seat_hitboxes');
+  if (seatHitboxMesh) {
+    group.add(seatHitboxMesh);
+  }
+
   scene.add(group);
+  return { seats, seatHitboxMesh };
 }

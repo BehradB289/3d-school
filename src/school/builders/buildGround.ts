@@ -11,17 +11,64 @@ export function buildGround(scene: THREE.Scene, T: SchoolTextures, M: SchoolMate
   const group = new THREE.Group();
   group.name = 'campus_ground';
 
+  // Helper to build a horizontal ground plane with a crisp L-shaped cutout covering BOTH the exterior
+  // basement stairwell (X: -13.55..-10.50, Z: -26.45..-24.45) AND the Basement Central Hall behind
+  // the glass sliding doors (X: -10.50..-1.85, Z: northCutZ..-21.85) so zero ground turf ever slices inside!
+  const makeCutoutGroundGeo = (
+    minX: number,
+    maxX: number,
+    minZ: number,
+    maxZ: number,
+    tileW: number,
+    tileD: number,
+    northCutZ: number
+  ): THREE.ShapeGeometry => {
+    // Shape sits in XY; after rotateX(-PI/2), shape (x, y) maps to world (x, 0, -y) -> so y = -z!
+    const shape = new THREE.Shape();
+    shape.moveTo(minX, -maxZ);
+    shape.lineTo(maxX, -maxZ);
+    shape.lineTo(maxX, -minZ);
+    shape.lineTo(minX, -minZ);
+    shape.closePath();
+
+    // Hole covers exterior stairs (X: -13.55..-10.50, Z: -26.55..-24.55),
+    // Basement Central Hall (X: -10.50..+2.85, Z: northCutZ..-24.45),
+    // and SE Alcove (X: -0.30..+2.85, Z: -24.45..-21.95) so zero ground turf ever slices inside!
+    const hole = new THREE.Path();
+    hole.moveTo(-13.55, 24.55);
+    hole.lineTo(-10.5, 24.55);
+    hole.lineTo(-10.5, 24.45);
+    hole.lineTo(-0.3, 24.45);
+    hole.lineTo(-0.3, 21.95);
+    hole.lineTo(2.85, 21.95);
+    hole.lineTo(2.85, -northCutZ);
+    hole.lineTo(-10.5, -northCutZ);
+    hole.lineTo(-10.5, 26.55);
+    hole.lineTo(-13.55, 26.55);
+    hole.closePath();
+    shape.holes.push(hole);
+
+    const geo = new THREE.ShapeGeometry(shape);
+    const pos = geo.attributes.position as THREE.BufferAttribute;
+    const uv = geo.attributes.uv as THREE.BufferAttribute;
+    for (let i = 0; i < pos.count; i++) {
+      uv.setXY(i, (pos.getX(i) - minX) / tileW, (pos.getY(i) + maxZ) / tileD);
+    }
+    uv.needsUpdate = true;
+    geo.rotateX(-Math.PI / 2);
+    return geo;
+  };
+
   // Extended surrounding Shiraz urban ground plane beneath the campus so horizon never shows void
   const outerGround = new THREE.Mesh(
-    new THREE.PlaneGeometry(340, 340),
+    makeCutoutGroundGeo(-168, 172, -170, 170, 340, 340, -36.85),
     new THREE.MeshStandardMaterial({ color: 0xb9b4a8, roughness: 0.95, metalness: 0 })
   );
-  outerGround.rotation.x = -Math.PI / 2;
-  outerGround.position.set(2, -0.06, 0);
+  outerGround.position.set(0, -0.06, 0);
   outerGround.receiveShadow = true;
   group.add(outerGround);
 
-  // Main Walkable Artificial Green Turf Yard (covers X: -27.4..31.7, Z: -27.5..26.2)
+  // Main Walkable Artificial Green Turf Yard (covers X: -28.0..32.0, Z: -27.85..26.65 with clean stairwell & basement cutout!)
   const yardMat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
     map: T.turf,
@@ -30,9 +77,11 @@ export function buildGround(scene: THREE.Scene, T: SchoolTextures, M: SchoolMate
     roughness: 0.92,
     metalness: 0.0,
   });
-  const walkableGround = new THREE.Mesh(new THREE.PlaneGeometry(60, 54.5), yardMat);
-  walkableGround.rotation.x = -Math.PI / 2;
-  walkableGround.position.set(2.0, 0, -0.6);
+  const walkableGround = new THREE.Mesh(
+    makeCutoutGroundGeo(-28.0, 32.0, -27.85, 26.65, 60, 54.5, -27.65),
+    yardMat
+  );
+  walkableGround.position.set(0, 0, 0);
   walkableGround.receiveShadow = true;
   group.add(walkableGround);
 
@@ -141,12 +190,12 @@ export function buildGround(scene: THREE.Scene, T: SchoolTextures, M: SchoolMate
     group.add(jl);
   }
 
-  // Dark-green mat at Basement Entrance landing (X: -14.2..-10.5, Z: -27.1..-24.2)
+  // Dark-green top approach mat right at the top of the Basement Entrance descending stairs (X: -14.2..-13.55)
   const basementMat = new THREE.Mesh(
-    new THREE.BoxGeometry(3.7, 0.04, 2.9),
+    new THREE.BoxGeometry(0.68, 0.04, 2.9),
     new THREE.MeshStandardMaterial({ color: 0x244a32, roughness: 0.92 })
   );
-  basementMat.position.set(-12.35, 0.02, -25.65);
+  basementMat.position.set(-13.86, 0.02, -25.65);
   basementMat.receiveShadow = true;
   group.add(basementMat);
 

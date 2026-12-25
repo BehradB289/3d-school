@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import {
+  buildSeatHitboxMesh,
   createACUnit,
   createContactShadow,
   createFramedBarredWindow,
@@ -7,6 +8,7 @@ import {
 } from '../geometryHelpers';
 import type { SchoolMaterials } from '../materials';
 import type { SchoolTextures } from '../textures';
+import type { SeatPoint } from '../types';
 
 export interface AnimatedFlagRef {
   mesh: THREE.Mesh;
@@ -24,8 +26,14 @@ export interface EntranceDoorRig {
 export interface MainBuildingsResult {
   animatedFlags: AnimatedFlagRef[];
   entranceDoors: EntranceDoorRig;
+  entrancePortalGroup: THREE.Group;
+  entranceInteriorOccluder: THREE.Mesh;
+  entranceExteriorOccluder: THREE.Mesh;
   passageDoors: EntranceDoorRig;
+  passageOccluder: THREE.Mesh;
   sharedBoundaryGroup: THREE.Group;
+  canopySeats: SeatPoint[];
+  canopySeatHitboxMesh: THREE.InstancedMesh | null;
 }
 
 export function buildMainBuildings(
@@ -39,14 +47,30 @@ export function buildMainBuildings(
   sharedBoundaryGroup.name = 'shared_school_boundary_wall';
   const animatedFlags: AnimatedFlagRef[] = [];
 
+  const entrancePortalGroup = new THREE.Group();
+  entrancePortalGroup.name = 'portal_main_entrance_doors';
+
   // =========================================================================
   // A. MAIN JUNIOR HIGH SCHOOL BUILDING (Split cleanly around walkable Lobby X: -5.8..+2.8)
   // =========================================================================
-  const mainWest = new THREE.Mesh(new THREE.BoxGeometry(4.7, 9.2, 7.6), M.brick);
-  mainWest.position.set(-8.15, 4.6, -24.4);
-  mainWest.castShadow = true;
-  mainWest.receiveShadow = true;
-  group.add(mainWest);
+  // West Main Building wing split cleanly above & around the walkable Basement Entrance opening (X=-10.5, Z:-26.55..-24.55, Y:-1.4..+1.15)
+  const mainWestUpper = new THREE.Mesh(new THREE.BoxGeometry(4.7, 8.05, 7.6), M.brick);
+  mainWestUpper.position.set(-8.15, 5.175, -24.4);
+  mainWestUpper.castShadow = true;
+  mainWestUpper.receiveShadow = true;
+  group.add(mainWestUpper);
+
+  const mainWestLowerSouth = new THREE.Mesh(new THREE.BoxGeometry(4.7, 1.15, 3.95), M.brick);
+  mainWestLowerSouth.position.set(-8.15, 0.575, -22.575);
+  mainWestLowerSouth.castShadow = true;
+  mainWestLowerSouth.receiveShadow = true;
+  group.add(mainWestLowerSouth);
+
+  const mainWestLowerNorth = new THREE.Mesh(new THREE.BoxGeometry(4.7, 1.15, 1.65), M.brick);
+  mainWestLowerNorth.position.set(-8.15, 0.575, -27.375);
+  mainWestLowerNorth.castShadow = true;
+  mainWestLowerNorth.receiveShadow = true;
+  group.add(mainWestLowerNorth);
 
   const mainEast = new THREE.Mesh(new THREE.BoxGeometry(17.7, 9.2, 7.6), M.brick);
   mainEast.position.set(11.65, 4.6, -24.4);
@@ -127,18 +151,19 @@ export function buildMainBuildings(
   });
 
   // Outer perimeter portal casing & transom bar (X: -3.55..+0.55, Y: 1.4..4.55)
+  // Mounted in dedicated entrancePortalGroup so the doors NEVER vanish from inside Lobby OR outside Courtyard!
   const portalTopFrame = new THREE.Mesh(new THREE.BoxGeometry(4.14, 0.08, 0.26), doorFrameWhite);
   portalTopFrame.position.set(-1.5, 4.51, -20.76);
-  group.add(portalTopFrame);
+  entrancePortalGroup.add(portalTopFrame);
 
   const transomBar = new THREE.Mesh(new THREE.BoxGeometry(4.1, 0.08, 0.22), doorFrameWhite);
   transomBar.position.set(-1.5, 4.02, -20.76);
-  group.add(transomBar);
+  entrancePortalGroup.add(transomBar);
 
   [-3.53, -3.15, -2.45, -0.55, 0.15, 0.53].forEach((mx) => {
     const mullion = new THREE.Mesh(new THREE.BoxGeometry(0.06, 3.12, 0.22), doorFrameWhite);
     mullion.position.set(mx, 2.96, -20.76);
-    group.add(mullion);
+    entrancePortalGroup.add(mullion);
   });
 
   // Helper to build a crisp white steel-and-ornate-glass door panel (lower + upper wrought-iron panes)
@@ -189,41 +214,58 @@ export function buildMainBuildings(
   // Fixed far-left & far-right sidelights + outer fixed leaves (leaves center X: -2.45..-0.55 open!)
   const sideL = buildOrnateDoorLeaf(0.36, 2.6, false, 1);
   sideL.position.set(-3.34, 1.4, -20.76);
-  group.add(sideL);
+  entrancePortalGroup.add(sideL);
 
   const outerL = buildOrnateDoorLeaf(0.66, 2.6, false, 1);
   outerL.position.set(-2.8, 1.4, -20.76);
-  group.add(outerL);
+  entrancePortalGroup.add(outerL);
 
   const outerR = buildOrnateDoorLeaf(0.66, 2.6, false, -1);
   outerR.position.set(-0.2, 1.4, -20.76);
-  group.add(outerR);
+  entrancePortalGroup.add(outerR);
 
   const sideR = buildOrnateDoorLeaf(0.36, 2.6, false, -1);
   sideR.position.set(0.34, 1.4, -20.76);
-  group.add(sideR);
+  entrancePortalGroup.add(sideR);
 
   // Upper sidelight transom glass panes flanking the LED marquee
   [-3.34, 0.34].forEach((tx) => {
     const tp = new THREE.Mesh(new THREE.PlaneGeometry(0.34, 0.42), ornateGlassMat);
     tp.position.set(tx, 4.26, -20.76);
-    group.add(tp);
+    entrancePortalGroup.add(tp);
   });
 
-  // Animated Center Swinging Double Doors (hinged at X = -2.45 and X = -0.55, swing smoothly inward into lobby!)
+  // Animated Center Swinging Double Doors (hinged at X = -2.45 and X = -0.55, swing smoothly inward/outward!)
   const leftDoorPivot = new THREE.Group();
   leftDoorPivot.position.set(-2.45, 1.4, -20.76);
   const centerLeafL = buildOrnateDoorLeaf(0.93, 2.6, true, 1);
   centerLeafL.position.set(0.47, 0, 0);
   leftDoorPivot.add(centerLeafL);
-  group.add(leftDoorPivot);
+  entrancePortalGroup.add(leftDoorPivot);
 
   const rightDoorPivot = new THREE.Group();
   rightDoorPivot.position.set(-0.55, 1.4, -20.76);
   const centerLeafR = buildOrnateDoorLeaf(0.93, 2.6, true, -1);
   centerLeafR.position.set(-0.47, 0, 0);
   rightDoorPivot.add(centerLeafR);
-  group.add(rightDoorPivot);
+  entrancePortalGroup.add(rightDoorPivot);
+
+  // Frosted Portal Occluders (ONLY active when opposite zone is culled AND door is closed -> NEVER black void!)
+  const entranceInteriorOccluder = new THREE.Mesh(
+    new THREE.PlaneGeometry(4.06, 3.08),
+    new THREE.MeshBasicMaterial({ color: 0xe7dfd2, side: THREE.FrontSide })
+  );
+  entranceInteriorOccluder.position.set(-1.5, 2.95, -20.89);
+  entranceInteriorOccluder.visible = false;
+  entrancePortalGroup.add(entranceInteriorOccluder);
+
+  const entranceExteriorOccluder = new THREE.Mesh(
+    new THREE.PlaneGeometry(4.06, 3.08),
+    new THREE.MeshBasicMaterial({ color: 0xdbeafe, side: THREE.BackSide })
+  );
+  entranceExteriorOccluder.position.set(-1.5, 2.95, -20.63);
+  entranceExteriorOccluder.visible = false;
+  entrancePortalGroup.add(entranceExteriorOccluder);
 
   // Horizontal Scrolling LED Marquee Display mounted across the door transom (matching Photo 5866339892688785937!)
   const marqueeBox = new THREE.Mesh(
@@ -244,7 +286,7 @@ export function buildMainBuildings(
     ]
   );
   marqueeBox.position.set(-1.5, 4.26, -20.62);
-  group.add(marqueeBox);
+  entrancePortalGroup.add(marqueeBox);
 
   // Ornate Blue-and-Floral Ceramic Tile Entrance Plaque ("مجتمع آموزشی دانشگاه علوم پزشکی شیراز")
   const signBoard = new THREE.Mesh(
@@ -629,6 +671,26 @@ export function buildMainBuildings(
   canopyBenchTop.castShadow = true;
   canopyGroup.add(canopyBenchTop);
 
+  const canopySeats: SeatPoint[] = [-9.4, -8.3, -7.2].map((sx, idx) => ({
+    id: idx,
+    row: 0,
+    col: idx,
+    side: 'north',
+    x: sx,
+    y: 0.08,
+    z: -20.06,
+    aisleX: sx,
+    aisleZ: -17.92,
+    yaw: Math.PI,
+    label: 'نیمکت سایبان قوسی حیاط',
+    sitEyeHeight: 1.06,
+    triggersPortal: false,
+  }));
+  const canopySeatHitboxMesh = buildSeatHitboxMesh(canopySeats, 'canopy_bench_seat_hitboxes');
+  if (canopySeatHitboxMesh) {
+    canopyGroup.add(canopySeatHitboxMesh);
+  }
+
   // Two AC units mounted neatly on the brick wall directly beneath the arched canopy (Photo 814!)
   const capAC1 = createACUnit(M);
   capAC1.position.set(-9.55, 2.02, -20.58);
@@ -686,43 +748,17 @@ export function buildMainBuildings(
     sharedBoundaryGroup.add(ac);
   });
 
-  // Concrete corridor ground strip tucked right behind the connecting doorway so looking through
-  // the glass door from deep inside Girls' Yard always shows realistic warm concrete, never blue sky!
+  // Concrete corridor ground strip tucked right behind the connecting doorway (ends cleanly at X = -13.55 before exterior basement stairs!)
   const sharedCorrFloor = new THREE.Mesh(
-    new THREE.PlaneGeometry(16.6, 5.4),
+    new THREE.PlaneGeometry(13.85, 5.4),
     new THREE.MeshStandardMaterial({ color: 0xc8ccd0, roughness: 0.9 })
   );
   sharedCorrFloor.rotation.x = -Math.PI / 2;
-  sharedCorrFloor.position.set(-19.1, 0.025, -24.6);
+  sharedCorrFloor.position.set(-20.475, 0.025, -24.6);
   sharedCorrFloor.receiveShadow = true;
   sharedBoundaryGroup.add(sharedCorrFloor);
 
-  // Basement Entrance Doorway & Official "حوزه مرکزی" Plaque on Main Building West Face (X = -10.5)
-  const baseFrame = new THREE.Mesh(new THREE.BoxGeometry(0.18, 2.48, 1.95), M.darkMetal);
-  baseFrame.position.set(-10.58, 1.24, -25.45);
-  group.add(baseFrame);
-
-  const baseGlass = new THREE.Mesh(
-    new THREE.PlaneGeometry(1.72, 2.26),
-    new THREE.MeshStandardMaterial({ color: 0x26394d, roughness: 0.2, metalness: 0.38 })
-  );
-  baseGlass.rotation.y = -Math.PI / 2;
-  baseGlass.position.set(-10.68, 1.24, -25.45);
-  group.add(baseGlass);
-
-  const baseSign = new THREE.Mesh(
-    new THREE.BoxGeometry(0.14, 0.78, 2.25),
-    [
-      M.darkMetal,
-      new THREE.MeshStandardMaterial({ color: 0xffffff, map: T.basementSign, roughness: 0.4 }),
-      M.darkMetal,
-      M.darkMetal,
-      M.darkMetal,
-      M.darkMetal,
-    ]
-  );
-  baseSign.position.set(-10.58, 2.86, -25.45);
-  group.add(baseSign);
+  // Walkable Basement Entrance Stairs, Plaque & Automatic Sliding Glass Doors are built in buildBasementCentral.ts at X=-10.5, Z=-25.45!
 
   // Barred ground window on Main Building West Wall beside the 3-tree citrus planter
   const westMainWin = createFramedBarredWindow(2.25, 1.35, M, 7);
@@ -829,6 +865,16 @@ export function buildMainBuildings(
   passRightPivot.position.set(-27.1, 0, -25.2);
   passRightPivot.add(buildPassageLeaf(-1));
   sharedBoundaryGroup.add(passRightPivot);
+
+  // Frosted daylight occluder behind closed passage door when opposite campus is culled (zero black void!)
+  const passageOccluder = new THREE.Mesh(
+    new THREE.PlaneGeometry(1.32, 2.46),
+    new THREE.MeshBasicMaterial({ color: 0xcfe4f8, side: THREE.DoubleSide })
+  );
+  passageOccluder.rotation.y = Math.PI / 2;
+  passageOccluder.position.set(-27.1, 1.24, -25.85);
+  passageOccluder.visible = false;
+  sharedBoundaryGroup.add(passageOccluder);
 
   // Iconic Burgundy "مدرسه دخترانه →" Sign mounted cleanly on Boys' side of South pier
   const copySignBoard = new THREE.Mesh(
@@ -1036,12 +1082,18 @@ export function buildMainBuildings(
       centerX: -1.5,
       centerZ: -20.76,
     },
+    entrancePortalGroup,
+    entranceInteriorOccluder,
+    entranceExteriorOccluder,
     passageDoors: {
       leftPivot: passLeftPivot,
       rightPivot: passRightPivot,
       centerX: -27.1,
       centerZ: -25.85,
     },
+    passageOccluder,
     sharedBoundaryGroup,
+    canopySeats,
+    canopySeatHitboxMesh,
   };
 }

@@ -1,6 +1,11 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { buildAvicennaHall, type AvicennaPortalRig } from './builders/buildAvicennaHall';
+import {
+  buildBasementCentral,
+  type SingleSwingDoorRig,
+  type SlidingGlassDoorRig,
+} from './builders/buildBasementCentral';
 import { buildExhibitionBooths } from './builders/buildExhibitionBooths';
 import { buildGirlsSchool } from './builders/buildGirlsSchool';
 import { buildGround } from './builders/buildGround';
@@ -11,6 +16,7 @@ import {
 } from './builders/buildMainBuildings';
 import { buildMainInterior } from './builders/buildMainInterior';
 import { buildMosqueAndWest } from './builders/buildMosqueAndWest';
+import { buildSadraHall } from './builders/buildSadraHall';
 import { buildSouthEastZone } from './builders/buildSouthEastZone';
 import { buildSportsAndProps } from './builders/buildSportsAndProps';
 import { buildTrees } from './builders/buildTrees';
@@ -28,12 +34,11 @@ import { PLAYER_EYE_HEIGHT, VIEWPOINTS } from './layoutData';
 import { createSchoolMaterials, type SchoolMaterials } from './materials';
 import {
   computeBidirectionalDoorStep,
+  evaluatePortalVisibility,
   expDamp,
-  getActiveZone,
   getGroundHeight,
   resolvePlayerPosition,
-  shouldRenderBoysCampus,
-  shouldRenderGirlsCampus,
+  type PortalVisibilityResult,
 } from './physics';
 import {
   evaluateStoryProgress,
@@ -48,6 +53,7 @@ import type {
   CameraMode,
   ExhibitionProject,
   LightingMode,
+  LightSlotConfig,
   PortalSequencePhase,
   QualityMode,
   SeatPoint,
@@ -72,6 +78,7 @@ function detectSoftwareGl(): boolean {
 }
 
 export interface SceneCallbacks {
+  onProgress?: (percent: number, label: string) => void;
   onReady?: () => void;
   onError?: (message: string) => void;
   onContextLost?: (lost: boolean) => void;
@@ -118,12 +125,34 @@ export class SchoolSceneController {
   private interiorExteriorShells!: THREE.Group;
   private lobbyGroup!: THREE.Group;
   private avicennaGroup!: THREE.Group;
+  private basementGroup!: THREE.Group;
+  private basementExteriorStairsGroup!: THREE.Group;
+  private sadraGroup!: THREE.Group;
+
+  // Dedicated Portal Door Groups (mounted at scene root so doors NEVER vanish when walking away!)
+  private mainEntrancePortalGroup!: THREE.Group;
+  private avicennaDoorPortalGroup!: THREE.Group;
+  private basementSlidingPortalGroup!: THREE.Group;
+  private sadraDoorPortalGroup!: THREE.Group;
+  private entranceInteriorOccluder: THREE.Mesh | null = null;
+  private entranceExteriorOccluder: THREE.Mesh | null = null;
+  private passageOccluder: THREE.Mesh | null = null;
+  private basementInteriorOccluder: THREE.Mesh | null = null;
+  private basementExteriorOccluder: THREE.Mesh | null = null;
+
   private avicennaBackDoorBackdrop: THREE.Mesh | null = null;
   private stageScreenMat: THREE.MeshStandardMaterial | null = null;
   private portalRig: AvicennaPortalRig | null = null;
-  private lobbyLights: THREE.PointLight[] = [];
-  private avicennaLights: THREE.PointLight[] = [];
-  private avicennaBaseLightIntensities: number[] = [];
+
+  // Fixed 5-Slot Zero-Recompile Pooled Interior PointLight Rig (NUM_POINT_LIGHTS stays constant = 5 forever!)
+  private readonly lightPool: THREE.PointLight[] = [];
+  private readonly lightPoolTargetIntensities: number[] = [0, 0, 0, 0, 0];
+  private lobbyLightConfigs: LightSlotConfig[] = [];
+  private avicennaLightConfigs: LightSlotConfig[] = [];
+  private basementLightConfigs: LightSlotConfig[] = [];
+  private sadraLightConfigs: LightSlotConfig[] = [];
+  private avicennaDimFactor = 1.0;
+  private portalLightIntensity = 0;
   private currentZone: ActiveZone = 'outside';
 
   private walkableSurfaces: THREE.Object3D[] = [];
@@ -132,16 +161,25 @@ export class SchoolSceneController {
   private entranceDoors: EntranceDoorRig | null = null;
   private avicennaDoors: EntranceDoorRig | null = null;
   private passageDoors: EntranceDoorRig | null = null;
+  private basementSlidingDoors: SlidingGlassDoorRig | null = null;
+  private sadraDoor: SingleSwingDoorRig | null = null;
   private doorOpenAngle = 0;
   private doorLockedDir = 0;
   private avDoorOpenAngle = 0;
   private avDoorLockedDir = 0;
   private passDoorOpenAngle = 0;
   private passDoorLockedDir = 0;
+  private basementSlideProgress = 0;
+  private sadraDoorAngle = 0;
+  private sadraDoorLockedDir = 0;
 
-  // Interactive Auditorium Seating & 3-Act Stage Portal Vortex Sequence
-  private seatInteractiveMeshes: THREE.InstancedMesh[] = [];
-  private seats: SeatPoint[] = [];
+  // Universal Campus Seating Registries (324 sit-able chairs & benches across all 8 culled zones) + Avicenna Portal Vortex
+  private seatRegistries: Array<{
+    group: THREE.Group;
+    meshes: THREE.Object3D[];
+    seats: SeatPoint[];
+    maxDist: number;
+  }> = [];
   private seatedSeat: SeatPoint | null = null;
   private stagePortalGlow = 0;
   private portalPhase: PortalSequencePhase = 'idle';
@@ -158,6 +196,7 @@ export class SchoolSceneController {
   private boothScreenMaterials: THREE.MeshStandardMaterial[] = [];
   private exhibitionTextures: THREE.Texture[] = [];
   private hoveredProjectId: string | null = null;
+  private hoveringSeat = false;
   private lastHoverCheck = 0;
 
   // Guided 5-Chapter Storyline + Animated 3D Dashed Floor Trail
@@ -294,16 +333,12 @@ export class SchoolSceneController {
         return;
       }
 
-      // Lightweight throttled desktop hover check for visible 3D exhibition booths
-      if (
-        e.pointerType === 'mouse' &&
-        ((this.boysBoothHitboxMesh && this.exteriorCampusGroup?.visible) ||
-          (this.girlsBoothHitboxMesh && this.girlsCampusGroup?.visible))
-      ) {
+      // Lightweight throttled desktop hover check for visible 3D exhibition booths & sit-able chairs/benches
+      if (e.pointerType === 'mouse' && (this.mode === 'walk' || this.boysBoothHitboxMesh || this.girlsBoothHitboxMesh)) {
         const now = performance.now();
         if (now - this.lastHoverCheck > 45) {
           this.lastHoverCheck = now;
-          this.checkProjectHover(e.clientX, e.clientY);
+          this.checkPointerHover(e.clientX, e.clientY);
         }
       }
     };
@@ -318,7 +353,7 @@ export class SchoolSceneController {
         if (this.trySelectProjectAtPointer(e.clientX, e.clientY)) {
           return;
         }
-        // Priority 2: Clicking an Avicenna Hall chair sits down smoothly
+        // Priority 2: Clicking any chair or bench across the entire campus sits down smoothly
         if (this.mode === 'walk') {
           this.trySitAtPointer(e.clientX, e.clientY);
         }
@@ -369,8 +404,97 @@ export class SchoolSceneController {
     this.init();
   }
 
-  private init(): void {
+  private yieldFrame(): Promise<void> {
+    return new Promise((resolve) => {
+      requestAnimationFrame(() => resolve());
+    });
+  }
+
+  private reportProgress(percent: number, label: string): void {
+    if (!this.disposed) {
+      this.callbacks.onProgress?.(percent, label);
+    }
+  }
+
+  private collectDynamicRoots(): Set<THREE.Object3D> {
+    const dyn = new Set<THREE.Object3D>();
+    const add = (obj?: THREE.Object3D | null) => {
+      if (obj) dyn.add(obj);
+    };
+    add(this.camera);
+    add(this.targetRing);
+    add(this.storyGuideGroup);
+    add(this.portalRig?.root);
+    add(this.skyMesh);
+    add(this.sunLight);
+    add(this.hemiLight);
+    add(this.fillLight);
+    for (const l of this.lightPool) add(l);
+    for (const f of this.animatedFlags) add(f.mesh);
+    add(this.entranceDoors?.leftPivot);
+    add(this.entranceDoors?.rightPivot);
+    add(this.avicennaDoors?.leftPivot);
+    add(this.avicennaDoors?.rightPivot);
+    add(this.passageDoors?.leftPivot);
+    add(this.passageDoors?.rightPivot);
+    add(this.basementSlidingDoors?.northLeaf);
+    add(this.basementSlidingDoors?.southLeaf);
+    add(this.sadraDoor?.pivot);
+    return dyn;
+  }
+
+  /**
+   * Freezes world matrices on all static architectural geometry once after build
+   * so Three.js spends near-zero CPU traversing static buildings every frame.
+   */
+  private freezeStaticMatrices(): void {
+    this.scene.updateMatrixWorld(true);
+    const dynamicRoots = this.collectDynamicRoots();
+    const visit = (obj: THREE.Object3D, insideDynamic: boolean) => {
+      const isDyn = insideDynamic || dynamicRoots.has(obj);
+      if (!isDyn && obj !== this.scene) {
+        obj.matrixAutoUpdate = false;
+      }
+      for (let i = 0; i < obj.children.length; i++) {
+        visit(obj.children[i], isDyn);
+      }
+    };
+    visit(this.scene, false);
+  }
+
+  /**
+   * Pre-uploads every procedural CanvasTexture and exhibition graphic to GPU VRAM during initial load
+   * so first-time entry into any school wing, corridor, or hall has ZERO texture-upload frame spikes.
+   */
+  private uploadAllTexturesToGpu(): void {
+    const uploaded = new Set<THREE.Texture>();
+    const initTex = (tex: unknown) => {
+      if (tex instanceof THREE.Texture && !uploaded.has(tex)) {
+        uploaded.add(tex);
+        this.renderer.initTexture(tex);
+      }
+    };
+    Object.values(this.textures).forEach(initTex);
+    this.exhibitionTextures.forEach(initTex);
+    this.scene.traverse((obj) => {
+      if (obj instanceof THREE.Mesh) {
+        const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+        for (let i = 0; i < mats.length; i++) {
+          const m = mats[i] as Record<string, unknown> | undefined;
+          if (!m) continue;
+          initTex(m.map);
+          initTex(m.emissiveMap);
+          initTex(m.roughnessMap);
+          initTex(m.bumpMap);
+          initTex(m.alphaMap);
+        }
+      }
+    });
+  }
+
+  private async init(): Promise<void> {
     try {
+      this.reportProgress(6, 'راه‌اندازی موتور گرافیک سه‌بعدی...');
       const w = this.container.clientWidth || window.innerWidth;
       const h = this.container.clientHeight || window.innerHeight;
 
@@ -400,35 +524,32 @@ export class SchoolSceneController {
       roomEnv.dispose();
       pmrem.dispose();
 
-      // Build Textures, Shared Materials & Modular Zone-Grouped Geometry
+      // Stage 1: Procedural Textures, Shared PBR Materials, Sky & Fixed 5-Slot Interior Light Pool
+      this.reportProgress(16, 'ساخت بافت‌ها و نورپردازی محیط مجتمع...');
       const maxAniso = this.renderer.capabilities.getMaxAnisotropy();
       this.textures = createSchoolTextures(maxAniso);
       this.materials = createSchoolMaterials(this.textures);
-
       this.buildSkyAndLights();
+      await this.yieldFrame();
+      if (this.disposed) return;
 
       // Dedicated Smart Culling Groups:
-      // 1. Boys' Exterior Campus Group (Boys' courtyard, courts, trees, kiosks, SE building, Boys' 29 booths)
       this.exteriorCampusGroup = new THREE.Group();
       this.exteriorCampusGroup.name = 'zone_boys_exterior_campus';
       this.scene.add(this.exteriorCampusGroup);
 
-      // 2. Girls' School Campus Group (Girls' yard, buildings, rockery, sports, Girls' 21 booths -> culled in Boys' yard!)
       this.girlsCampusGroup = new THREE.Group();
       this.girlsCampusGroup.name = 'zone_girls_exterior_campus';
       this.scene.add(this.girlsCampusGroup);
 
-      // 3. Shared Perimeter Group (Shared Mosque + West dividing wall -> visible outdoors from both yards!)
       this.sharedCampusGroup = new THREE.Group();
       this.sharedCampusGroup.name = 'zone_shared_perimeter';
       this.scene.add(this.sharedCampusGroup);
 
-      // 4. Main Buildings Exterior Group (front brick facade, portal doors, passage doors, HS & NW wings)
       this.mainBuildingsGroup = new THREE.Group();
       this.mainBuildingsGroup.name = 'zone_main_buildings';
       this.scene.add(this.mainBuildingsGroup);
 
-      // 5. Exterior brick shells for rear lobby & Avicenna Hall (shown only outdoors / aerial!)
       this.interiorExteriorShells = new THREE.Group();
       this.interiorExteriorShells.name = 'zone_interior_exterior_shells';
       this.scene.add(this.interiorExteriorShells);
@@ -438,31 +559,38 @@ export class SchoolSceneController {
       const sharedSceneProxy = this.sharedCampusGroup as unknown as THREE.Scene;
       const mainSceneProxy = this.mainBuildingsGroup as unknown as THREE.Scene;
 
+      // Stage 2: Boys' & Girls' Campus Architecture, Grounds, Mosque, Sports & Landscaping
+      this.reportProgress(34, 'مدل‌سازی حیاط و ساختمان‌های مدارس پسرانه و دخترانه...');
       const groundRes = buildGround(extSceneProxy, this.textures, this.materials);
       this.walkableSurfaces = [groundRes.walkableGround];
       this.targetRing = groundRes.targetRing;
-      // Keep targetRing directly in scene so double-click walk indicator works both outdoors & indoors!
       this.scene.add(this.targetRing);
 
       const mainRes = buildMainBuildings(mainSceneProxy, this.textures, this.materials);
       this.animatedFlags = mainRes.animatedFlags;
       this.entranceDoors = mainRes.entranceDoors;
+      this.mainEntrancePortalGroup = mainRes.entrancePortalGroup;
+      this.entranceInteriorOccluder = mainRes.entranceInteriorOccluder;
+      this.entranceExteriorOccluder = mainRes.entranceExteriorOccluder;
+      this.scene.add(this.mainEntrancePortalGroup);
+
       this.passageDoors = mainRes.passageDoors;
-      // Mount NW Wing + Connecting Doorway + Copy-Shop Wall into sharedCampusGroup so it NEVER vanishes from Girls' Yard!
+      this.passageOccluder = mainRes.passageOccluder;
       this.sharedCampusGroup.add(mainRes.sharedBoundaryGroup);
 
       buildSouthEastZone(extSceneProxy, this.textures, this.materials);
-      buildMosqueAndWest(sharedSceneProxy, this.textures, this.materials);
-      buildSportsAndProps(extSceneProxy, this.materials);
+      const mosqueRes = buildMosqueAndWest(sharedSceneProxy, this.textures, this.materials);
+      const sportsRes = buildSportsAndProps(extSceneProxy, this.materials);
       buildTrees(extSceneProxy, this.textures, this.materials);
 
-      // Connected Girls' Elementary & Secondary School (isolated in girlsCampusGroup for zero idle GPU load!)
       const girlsRes = buildGirlsSchool(girlsSceneProxy, this.textures, this.materials);
       this.walkableSurfaces.push(girlsRes.walkableGround);
       this.animatedFlags.push(...girlsRes.animatedFlags);
+      await this.yieldFrame();
+      if (this.disposed) return;
 
-      // 50 School-Differentiated 3D Project Exhibition Booths + 4 Pavilion Archways
-      // Mounted strictly into Boys' (29 booths) and Girls' (21 booths) culled campus groups!
+      // Stage 3: 50 School-Differentiated 3D Project Exhibition Booths + 4 Pavilion Archways
+      this.reportProgress(54, 'آماده‌سازی ۵۰ غرفه نمایشگاه پروژه‌های دانش‌آموزی...');
       const expoRes = buildExhibitionBooths(
         this.exteriorCampusGroup,
         this.girlsCampusGroup,
@@ -472,38 +600,117 @@ export class SchoolSceneController {
       this.girlsBoothHitboxMesh = expoRes.girlsHitboxMesh;
       this.boothScreenMaterials = expoRes.screenMaterials;
       this.exhibitionTextures = expoRes.textures;
+      await this.yieldFrame();
+      if (this.disposed) return;
 
-      // 6. Main Interior Lobby (with upgraded Grand Staircase & animated Avicenna Hall doors!)
+      // Stage 4: Main Lobby, Avicenna Hall, Underground Basement Central Wing & Executive Sadra Hall
+      this.reportProgress(72, 'مدل‌سازی لابی، سالن ابن‌سینا، زیرزمین و سالن صدرا...');
       const interiorRes = buildMainInterior(this.scene, this.textures, this.materials);
       this.lobbyGroup = interiorRes.group;
-      this.lobbyLights = interiorRes.lights;
+      this.lobbyLightConfigs = interiorRes.lightConfigs;
       this.avicennaDoors = interiorRes.avicennaDoors;
+      this.avicennaDoorPortalGroup = interiorRes.avicennaDoorPortalGroup;
+      this.scene.add(this.avicennaDoorPortalGroup);
       this.walkableSurfaces.push(...interiorRes.walkableMeshes);
       this.interiorExteriorShells.add(interiorRes.exteriorShell);
 
-      // 7. Connected Avicenna Hall Auditorium (with 168 grounded interactive seats & 3D stage portal rig!)
       const avHallRes = buildAvicennaHall(this.scene, this.textures, this.materials);
       this.avicennaGroup = avHallRes.group;
       this.avicennaBackDoorBackdrop = avHallRes.backDoorBackdrop;
+      if (this.avicennaBackDoorBackdrop) {
+        this.avicennaBackDoorBackdrop.visible = false;
+      }
       this.stageScreenMat = avHallRes.stageScreenMat;
       this.portalRig = avHallRes.portalRig;
-      this.avicennaLights = avHallRes.lights;
-      this.avicennaBaseLightIntensities = avHallRes.lights.map((l) => l.intensity);
-      this.seatInteractiveMeshes = avHallRes.seatInteractiveMeshes;
-      this.seats = avHallRes.seats;
+      this.avicennaLightConfigs = avHallRes.lightConfigs;
       this.walkableSurfaces.push(...avHallRes.walkableMeshes);
       this.interiorExteriorShells.add(avHallRes.exteriorShell);
 
-      // 8. Build Lightweight 3D Animated Dashed Storyline Guide & Floating Destination Beacon
-      this.buildStoryGuideMeshes();
+      const basementRes = buildBasementCentral(this.textures, this.materials);
+      this.basementGroup = basementRes.group;
+      this.basementExteriorStairsGroup = basementRes.exteriorStairsGroup;
+      this.basementSlidingPortalGroup = basementRes.slidingDoorsPortalGroup;
+      this.basementInteriorOccluder = basementRes.basementInteriorOccluder;
+      this.basementExteriorOccluder = basementRes.basementExteriorOccluder;
+      this.sadraDoorPortalGroup = basementRes.sadraDoorPortalGroup;
+      this.basementLightConfigs = basementRes.lightConfigs;
+      this.basementSlidingDoors = basementRes.slidingDoors;
+      this.sadraDoor = basementRes.sadraDoor;
+      this.scene.add(this.basementGroup);
+      this.scene.add(this.basementExteriorStairsGroup);
+      this.scene.add(this.basementSlidingPortalGroup);
+      this.scene.add(this.sadraDoorPortalGroup);
+      this.walkableSurfaces.push(...basementRes.walkableMeshes);
 
-      // Initial Viewpoint & Real-Time Iran Lighting Setup
+      const sadraRes = buildSadraHall(this.textures, this.materials);
+      this.sadraGroup = sadraRes.group;
+      this.sadraLightConfigs = sadraRes.lightConfigs;
+      this.scene.add(this.sadraGroup);
+      this.walkableSurfaces.push(...sadraRes.walkableMeshes);
+
+      // Register all 8 visibility-culled seat registries (324 sit-able chairs & benches across the entire campus!)
+      this.seatRegistries = [
+        {
+          group: this.avicennaGroup,
+          meshes: avHallRes.seatInteractiveMeshes,
+          seats: avHallRes.seats,
+          maxDist: 32,
+        },
+        {
+          group: this.sadraGroup,
+          meshes: sadraRes.seatHitboxMesh ? [sadraRes.seatHitboxMesh] : [],
+          seats: sadraRes.seats,
+          maxDist: 18,
+        },
+        {
+          group: this.basementGroup,
+          meshes: basementRes.seatHitboxMesh ? [basementRes.seatHitboxMesh] : [],
+          seats: basementRes.seats,
+          maxDist: 16,
+        },
+        {
+          group: this.lobbyGroup,
+          meshes: interiorRes.seatHitboxMesh ? [interiorRes.seatHitboxMesh] : [],
+          seats: interiorRes.seats,
+          maxDist: 16,
+        },
+        {
+          group: this.exteriorCampusGroup,
+          meshes: sportsRes.seatHitboxMesh ? [sportsRes.seatHitboxMesh] : [],
+          seats: sportsRes.seats,
+          maxDist: 18,
+        },
+        {
+          group: this.mainBuildingsGroup,
+          meshes: mainRes.canopySeatHitboxMesh ? [mainRes.canopySeatHitboxMesh] : [],
+          seats: mainRes.canopySeats,
+          maxDist: 18,
+        },
+        {
+          group: this.girlsCampusGroup,
+          meshes: girlsRes.seatHitboxMesh ? [girlsRes.seatHitboxMesh] : [],
+          seats: girlsRes.seats,
+          maxDist: 18,
+        },
+        {
+          group: this.sharedCampusGroup,
+          meshes: mosqueRes.seatHitboxMesh ? [mosqueRes.seatHitboxMesh] : [],
+          seats: mosqueRes.seats,
+          maxDist: 18,
+        },
+      ];
+
+      this.buildStoryGuideMeshes();
+      await this.yieldFrame();
+      if (this.disposed) return;
+
+      // Stage 5: Initial Viewpoint, Real-Time Iran Lighting, Static Matrix Freeze & Full GPU Texture Pre-Upload
+      this.reportProgress(86, 'بارگذاری کامل بافت‌ها و هندسه‌ها در حافظه گرافیکی...');
       this.setLightingMode('iran-live');
       this.jumpToView('center');
       this.rebuildStoryPath(true);
       this.callbacks.onStoryChapterChange?.(this.storyChapterIndex);
 
-      // Refresh Iran live lighting & Tehran clock cleanly every 30 seconds
       this.iranClockTimer = window.setInterval(() => {
         if (this.disposed) return;
         this.callbacks.onIranTimeUpdate?.(getTehranTimeInfo());
@@ -512,7 +719,13 @@ export class SchoolSceneController {
         }
       }, 30000);
 
-      // Pre-compile ALL zone shaders while visible so crossing any doorway never hitches!
+      this.freezeStaticMatrices();
+      this.uploadAllTexturesToGpu();
+      await this.yieldFrame();
+      if (this.disposed) return;
+
+      // Stage 6: Pre-Compile ALL Shaders & Warm Up GPU VBOs Across All Zones Before First Frame!
+      this.reportProgress(96, 'کامپایل شیدرها برای جابه‌جایی کاملاً روان و بدون لگ...');
       if (!this.isSoftwareGl) {
         this.exteriorCampusGroup.visible = true;
         this.girlsCampusGroup.visible = true;
@@ -521,13 +734,24 @@ export class SchoolSceneController {
         this.interiorExteriorShells.visible = true;
         this.lobbyGroup.visible = true;
         this.avicennaGroup.visible = true;
-        for (let i = 0; i < this.lobbyLights.length; i++) this.lobbyLights[i].visible = true;
-        for (let i = 0; i < this.avicennaLights.length; i++) this.avicennaLights[i].visible = true;
+        this.basementGroup.visible = true;
+        this.basementExteriorStairsGroup.visible = true;
+        this.sadraGroup.visible = true;
+        this.mainEntrancePortalGroup.visible = true;
+        this.avicennaDoorPortalGroup.visible = true;
+        this.basementSlidingPortalGroup.visible = true;
+        this.sadraDoorPortalGroup.visible = true;
+        if (this.portalRig) this.portalRig.root.visible = true;
+
         this.renderer.compile(this.scene, this.camera);
+        // 1-frame GPU warm-up upload so vertex buffers & shadow maps are 100% resident in VRAM before entry
+        this.renderer.render(this.scene, this.camera);
+        if (this.portalRig) this.portalRig.root.visible = false;
       }
 
-      // Snap initial culling and light intensities for starting viewpoint
+      // Snap exact portal culling & pooled interior lights for starting viewpoint
       this.updateZoneCulling(true);
+      this.reportProgress(100, 'همه بخش‌ها آماده بازدید هستند');
 
       this.attachEvents();
       this.lastTimestamp = performance.now();
@@ -693,85 +917,171 @@ export class SchoolSceneController {
     this.fillLight.position.set(-28, 18, -22);
     this.scene.add(this.fillLight);
 
+    // Fixed 5-Slot Pooled Interior PointLight Rig: permanently mounted & visible=true so WebGL NEVER recompiles shaders!
+    for (let i = 0; i < 5; i++) {
+      const slotLight = new THREE.PointLight(0xfff5e4, 0, 24, 1.5);
+      slotLight.position.set(0, -100, 0);
+      slotLight.visible = true;
+      this.scene.add(slotLight);
+      this.lightPool.push(slotLight);
+      this.lightPoolTargetIntensities[i] = 0;
+    }
+
     this.scene.fog = new THREE.FogExp2(0xb2d8f5, 0.0034);
   }
 
   /**
-   * Smart Multi-Zone Visibility Culling:
-   * 1. Inside Main Lobby or Avicenna Hall -> Boys' & Girls' outdoor campuses are 100% hidden!
-   * 2. In Boys' Yard (x > -20.5) -> Girls' School & Girls' 21 booths are 100% hidden until approaching passage!
-   * 3. Deep inside Girls' Yard (x < -33.5) -> Boys' Yard & Boys' 29 booths are 100% hidden!
-   * 4. Shared Mosque + dividing wall stays visible outdoors across both campuses!
+   * Assigns the Fixed 5-Slot Pooled Interior PointLight Rig cleanly for the active zone
+   * without ever toggling `light.visible` (zero shader recompilation stutters!).
    */
-  private updateZoneCulling(snapLights = false): void {
-    let nextZone: ActiveZone = 'outside';
+  private applyPooledInteriorLights(vis: PortalVisibilityResult, snap: boolean): void {
+    const slots: Array<LightSlotConfig | null> = [null, null, null, null, null];
 
-    if (this.mode === 'aerial') {
-      this.exteriorCampusGroup.visible = true;
-      this.girlsCampusGroup.visible = true;
-      this.sharedCampusGroup.visible = true;
-      this.mainBuildingsGroup.visible = true;
-      this.interiorExteriorShells.visible = true;
-      this.skyMesh.visible = true;
-      this.lobbyGroup.visible = false;
-      this.avicennaGroup.visible = false;
-      nextZone = 'outside';
+    if (vis.zone === 'sadra') {
+      for (let i = 0; i < Math.min(4, this.sadraLightConfigs.length); i++) {
+        slots[i] = this.sadraLightConfigs[i];
+      }
+      if (vis.showBasement && this.basementLightConfigs[3]) {
+        slots[4] = this.basementLightConfigs[3];
+      }
+    } else if (vis.zone === 'basement') {
+      for (let i = 0; i < Math.min(5, this.basementLightConfigs.length); i++) {
+        slots[i] = this.basementLightConfigs[i];
+      }
+      // When peeking into open Sadra Hall from the West corridor, reallocate far East slot to illuminate Sadra!
+      if (vis.showSadra && this.pos.x < -12.0 && this.sadraLightConfigs[0]) {
+        slots[2] = this.sadraLightConfigs[0];
+      }
+    } else if (vis.zone === 'avicenna') {
+      for (let i = 0; i < Math.min(3, this.avicennaLightConfigs.length); i++) {
+        const base = this.avicennaLightConfigs[i];
+        slots[i] = { ...base, intensity: base.intensity * this.avicennaDimFactor };
+      }
+      if (vis.showLobby && this.lobbyLightConfigs[1]) {
+        slots[3] = this.lobbyLightConfigs[1];
+      }
+      if (this.portalRig && this.portalLightIntensity > 0.01) {
+        const [px, py, pz] = this.portalRig.portalLightPos;
+        slots[4] = {
+          x: px,
+          y: py,
+          z: pz,
+          color: 0x56d8ff,
+          intensity: this.portalLightIntensity,
+          distance: 26,
+          decay: 1.25,
+        };
+      }
+    } else if (vis.zone === 'lobby') {
+      for (let i = 0; i < Math.min(3, this.lobbyLightConfigs.length); i++) {
+        slots[i] = this.lobbyLightConfigs[i];
+      }
+      if (vis.showAvicenna && this.pos.x > -0.8 && this.avicennaLightConfigs[0]) {
+        slots[3] = this.avicennaLightConfigs[0];
+      } else if (this.basementLightConfigs[4]) {
+        slots[3] = this.basementLightConfigs[4];
+      }
+      if (vis.showBasement && this.basementLightConfigs[1]) {
+        slots[4] = this.basementLightConfigs[1];
+      }
     } else {
-      const x = this.pos.x;
-      const z = this.pos.z;
-      const zone = getActiveZone(x, z);
-
-      if (zone === 'avicenna') {
-        nextZone = 'avicenna';
-        this.exteriorCampusGroup.visible = false;
-        this.girlsCampusGroup.visible = false;
-        this.sharedCampusGroup.visible = false;
-        this.mainBuildingsGroup.visible = false;
-        this.interiorExteriorShells.visible = false;
-        this.skyMesh.visible = false;
-        this.avicennaGroup.visible = true;
-        this.lobbyGroup.visible = x < 7.2;
-        if (this.avicennaBackDoorBackdrop) {
-          this.avicennaBackDoorBackdrop.visible = !this.lobbyGroup.visible;
-        }
-      } else if (zone === 'lobby') {
-        if (this.avicennaBackDoorBackdrop) {
-          this.avicennaBackDoorBackdrop.visible = false;
-        }
-        nextZone = 'lobby';
-        this.exteriorCampusGroup.visible = false;
-        this.girlsCampusGroup.visible = false;
-        this.sharedCampusGroup.visible = false;
-        this.interiorExteriorShells.visible = false;
-        const nearFrontGlass = z > -27.2;
-        this.mainBuildingsGroup.visible = nearFrontGlass;
-        this.skyMesh.visible = nearFrontGlass;
-        this.lobbyGroup.visible = true;
-        this.avicennaGroup.visible = x > -2.2 && z < -30.5;
-      } else {
-        nextZone = 'outside';
-        const showBoys = shouldRenderBoysCampus(this.mode, zone, x, z);
-        const showGirls = shouldRenderGirlsCampus(this.mode, zone, x, z);
-        this.exteriorCampusGroup.visible = showBoys;
-        this.girlsCampusGroup.visible = showGirls;
-        this.sharedCampusGroup.visible = true;
-        this.mainBuildingsGroup.visible = showBoys;
-        this.interiorExteriorShells.visible = showBoys;
-        this.skyMesh.visible = true;
-        this.lobbyGroup.visible = showBoys && z < -10.0 && x > -9.5 && x < 6.5;
-        this.avicennaGroup.visible = false;
+      // Outdoors: illuminate visible Lobby or Basement entrances smoothly when approaching glass doors!
+      if (vis.showLobby && this.lobbyLightConfigs[0]) {
+        slots[0] = { ...this.lobbyLightConfigs[0], intensity: this.lobbyLightConfigs[0].intensity * 0.78 };
+      }
+      if (vis.showBasement && this.basementLightConfigs[0]) {
+        slots[1] = {
+          ...this.basementLightConfigs[0],
+          intensity: this.basementLightConfigs[0].intensity * 0.78,
+        };
       }
     }
 
-    // Sync interior PointLights & set target outdoor daylight levels for smooth indoor/outdoor blending!
-    for (let i = 0; i < this.lobbyLights.length; i++) {
-      this.lobbyLights[i].visible = this.lobbyGroup.visible;
+    for (let i = 0; i < this.lightPool.length; i++) {
+      const light = this.lightPool[i];
+      const cfg = slots[i];
+      if (cfg) {
+        light.position.set(cfg.x, cfg.y, cfg.z);
+        light.color.setHex(cfg.color);
+        light.distance = cfg.distance;
+        light.decay = cfg.decay;
+        this.lightPoolTargetIntensities[i] = cfg.intensity;
+      } else {
+        this.lightPoolTargetIntensities[i] = 0;
+      }
+      if (snap) {
+        light.intensity = this.lightPoolTargetIntensities[i];
+      }
     }
-    for (let i = 0; i < this.avicennaLights.length; i++) {
-      this.avicennaLights[i].visible = this.avicennaGroup.visible;
-    }
+  }
 
-    if (nextZone === 'avicenna') {
+  /**
+   * Game-Engine Portal Visibility Culling:
+   * - Dedicated doorway portal groups stay visible from BOTH adjacent zones regardless of camera distance
+   *   so doors NEVER vanish or turn black!
+   * - Distant rooms behind closed doors are culled cleanly; softly lit frosted occluders appear ONLY
+   *   when a glass doorway is closed AND the opposite room is culled.
+   */
+  private updateZoneCulling(snapLights = false): void {
+    const vis = evaluatePortalVisibility({
+      mode: this.mode,
+      x: this.pos.x,
+      z: this.pos.z,
+      y: this.currentGroundY,
+      mainDoorAngle: this.doorOpenAngle,
+      avDoorAngle: this.avDoorOpenAngle,
+      passDoorAngle: this.passDoorOpenAngle,
+      basementSlideProgress: this.basementSlideProgress,
+      sadraDoorAngle: this.sadraDoorAngle,
+    });
+
+    this.exteriorCampusGroup.visible = vis.showBoysExterior;
+    this.girlsCampusGroup.visible = vis.showGirlsExterior;
+    this.sharedCampusGroup.visible = vis.showSharedCampus;
+    this.mainBuildingsGroup.visible = vis.showMainBuildings;
+    this.interiorExteriorShells.visible = vis.showInteriorShells;
+    this.skyMesh.visible = vis.showSky;
+    this.lobbyGroup.visible = vis.showLobby;
+    this.avicennaGroup.visible = vis.showAvicenna;
+    this.basementGroup.visible = vis.showBasement;
+    this.basementExteriorStairsGroup.visible = vis.showBasementExtStairs;
+    this.sadraGroup.visible = vis.showSadra;
+
+    this.mainEntrancePortalGroup.visible = vis.showMainEntrancePortal;
+    if (this.entranceInteriorOccluder) {
+      this.entranceInteriorOccluder.visible = vis.showEntranceInteriorOccluder;
+    }
+    if (this.entranceExteriorOccluder) {
+      this.entranceExteriorOccluder.visible = vis.showEntranceExteriorOccluder;
+    }
+    this.avicennaDoorPortalGroup.visible = vis.showAvicennaDoorPortal;
+    if (this.avicennaBackDoorBackdrop) {
+      this.avicennaBackDoorBackdrop.visible = false;
+    }
+    if (this.passageOccluder) {
+      this.passageOccluder.visible = vis.showPassageOccluder;
+    }
+    this.basementSlidingPortalGroup.visible = vis.showBasementSlidingPortal;
+    if (this.basementInteriorOccluder) {
+      this.basementInteriorOccluder.visible = vis.showBasementInteriorOccluder;
+    }
+    if (this.basementExteriorOccluder) {
+      this.basementExteriorOccluder.visible = vis.showBasementExteriorOccluder;
+    }
+    this.sadraDoorPortalGroup.visible = vis.showSadraDoorPortal;
+
+    this.applyPooledInteriorLights(vis, snapLights);
+
+    const nextZone = vis.zone;
+    if (nextZone === 'sadra') {
+      this.targetSunIntensity = 0.06;
+      this.targetHemiIntensity = 0.34;
+      this.targetFillIntensity = 0.08;
+    } else if (nextZone === 'basement') {
+      this.targetSunIntensity = 0.09;
+      this.targetHemiIntensity = 0.38;
+      this.targetFillIntensity = 0.09;
+    } else if (nextZone === 'avicenna') {
       this.targetSunIntensity = 0.1;
       this.targetHemiIntensity = 0.38;
       this.targetFillIntensity = 0.1;
@@ -789,6 +1099,13 @@ export class SchoolSceneController {
       this.sunLight.intensity = this.targetSunIntensity;
       this.hemiLight.intensity = this.targetHemiIntensity;
       this.fillLight.intensity = this.targetFillIntensity;
+    }
+
+    // Hide the outdoor/Avicenna storyline floor trail automatically inside Basement & Sadra Hall
+    if (this.storyGuideGroup) {
+      const hideStoryInUnderground = nextZone === 'basement' || nextZone === 'sadra';
+      this.storyGuideGroup.visible =
+        this.storyGuideVisible && !this.seatedSeat && !hideStoryInUnderground;
     }
 
     if (nextZone !== this.currentZone) {
@@ -884,7 +1201,8 @@ export class SchoolSceneController {
   public setStoryGuideVisible(visible: boolean): void {
     this.storyGuideVisible = visible;
     if (this.storyGuideGroup) {
-      this.storyGuideGroup.visible = visible && !this.seatedSeat;
+      const inUnderground = this.currentZone === 'basement' || this.currentZone === 'sadra';
+      this.storyGuideGroup.visible = visible && !this.seatedSeat && !inUnderground;
     }
   }
 
@@ -954,6 +1272,28 @@ export class SchoolSceneController {
       this.boothScreenMaterials[i].emissiveIntensity = screenEmissive;
     }
 
+    // Tint frosted exterior doorway occluders cleanly to match current Iran daylight/dusk/night (NEVER pitch black!)
+    const extTint = new THREE.Color(preset.horizonColor);
+    const dayBlend = new THREE.Color(0xf4f9ff);
+    const nightFloor = new THREE.Color(0x1f3354);
+    if (preset.nightFactor > 0.55) {
+      extTint.lerp(nightFloor, 0.55);
+    } else {
+      extTint.lerp(dayBlend, 0.32 * (1 - preset.nightFactor));
+    }
+    const setOccColor = (mesh: THREE.Mesh | null, col: THREE.Color) => {
+      if (mesh && mesh.material instanceof THREE.MeshBasicMaterial) {
+        mesh.material.color.copy(col);
+      }
+    };
+    setOccColor(this.entranceExteriorOccluder, extTint);
+    setOccColor(this.passageOccluder, extTint);
+    setOccColor(this.basementExteriorOccluder, extTint);
+
+    const intTint = new THREE.Color(0xd5dee8).lerp(new THREE.Color(0x889cb4), preset.nightFactor * 0.65);
+    setOccColor(this.entranceInteriorOccluder, intTint);
+    setOccColor(this.basementInteriorOccluder, intTint);
+
     this.updateZoneCulling(true);
   }
 
@@ -1006,6 +1346,8 @@ export class SchoolSceneController {
     this.portalPhase = 'idle';
     this.portalSeqTime = 0;
     this.stagePortalGlow = 0;
+    this.portalLightIntensity = 0;
+    this.avicennaDimFactor = 1.0;
     if (this.stageScreenMat) {
       this.stageScreenMat.emissiveIntensity = 0;
     }
@@ -1013,11 +1355,6 @@ export class SchoolSceneController {
       this.portalRig.root.visible = false;
       this.portalRig.root.scale.setScalar(0.001);
       this.portalRig.vortexMat.uniforms.uOpen.value = 0;
-      this.portalRig.portalLight.intensity = 0;
-      this.portalRig.portalLight.visible = false;
-    }
-    for (let i = 0; i < this.avicennaLights.length; i++) {
-      this.avicennaLights[i].intensity = this.avicennaBaseLightIntensities[i] ?? 1.7;
     }
     if (this.camera) {
       this.camera.fov = 58;
@@ -1045,7 +1382,7 @@ export class SchoolSceneController {
     }
     this.mode = 'walk';
     this.autoTarget = null;
-    const gy = getGroundHeight(vp.pos[0], vp.pos[1]);
+    const gy = vp.spawnY !== undefined ? vp.spawnY : getGroundHeight(vp.pos[0], vp.pos[1]);
     this.currentGroundY = gy;
     this.pos.set(vp.pos[0], gy + PLAYER_EYE_HEIGHT, vp.pos[1]);
     this.vel.set(0, 0, 0);
@@ -1067,30 +1404,42 @@ export class SchoolSceneController {
     this.vel.set(0, 0, 0);
     this.seatedSeat = seat;
     this.currentGroundY = seat.y;
-    // Place camera cleanly over the selected seat facing the stage where the 3D portal erupts!
-    this.pos.set(seat.x + 0.14, seat.y + 1.3, seat.z);
+
+    if (seat.triggersPortal) {
+      // Avicenna Auditorium Seat -> Begin Act 1: 3D Dimensional Stage Portal Opening!
+      this.pos.set(seat.x + 0.14, seat.y + (seat.sitEyeHeight ?? 1.02) + 0.28, seat.z);
+      this.yaw = this.targetYaw = seat.yaw;
+      this.pitch = this.targetPitch = 0.04;
+
+      this.portalPhase = 'opening';
+      this.portalSeqTime = 0;
+      this.portalStartMs = performance.now();
+      this.portalLightIntensity = 5.5;
+      this.avicennaDimFactor = 0.72;
+      if (this.portalRig) {
+        this.portalRig.root.visible = true;
+        this.portalRig.root.scale.setScalar(0.45);
+        this.portalRig.vortexMat.uniforms.uOpen.value = 0.65;
+      }
+      if (this.storyGuideGroup) {
+        this.storyGuideGroup.visible = false;
+      }
+
+      this.setStoryChapter(STORY_CHAPTERS.length - 1);
+      this.updateZoneCulling(true);
+      this.callbacks.onSeatChange?.(seat);
+      this.callbacks.onPortalPhaseChange?.('opening');
+      return;
+    }
+
+    // Standard Campus Chair or Bench -> Clean Seated View with Free 360° Look-Around (NO portal vortex!)
+    this.resetStagePortal();
+    this.pos.set(seat.x, seat.y + (seat.sitEyeHeight ?? 1.04), seat.z);
     this.yaw = this.targetYaw = seat.yaw;
-    this.pitch = this.targetPitch = 0.04;
-
-    // Begin Act 1: 3D Dimensional Stage Portal Opening (real wall-clock driven!)
-    this.portalPhase = 'opening';
-    this.portalSeqTime = 0;
-    this.portalStartMs = performance.now();
-    if (this.portalRig) {
-      this.portalRig.root.visible = true;
-      this.portalRig.root.scale.setScalar(0.45);
-      this.portalRig.vortexMat.uniforms.uOpen.value = 0.65;
-      this.portalRig.portalLight.visible = true;
-      this.portalRig.portalLight.intensity = 5.5;
-    }
-    if (this.storyGuideGroup) {
-      this.storyGuideGroup.visible = false;
-    }
-
-    this.setStoryChapter(STORY_CHAPTERS.length - 1);
+    this.pitch = this.targetPitch = 0.02;
     this.updateZoneCulling(true);
     this.callbacks.onSeatChange?.(seat);
-    this.callbacks.onPortalPhaseChange?.('opening');
+    this.callbacks.onPortalPhaseChange?.('idle');
   }
 
   public standUp(): void {
@@ -1101,12 +1450,13 @@ export class SchoolSceneController {
     this.vel.set(0, 0, 0);
     this.resetStagePortal();
     if (seat) {
-      const aisleY = getGroundHeight(seat.aisleX, seat.aisleZ);
+      const aisleY = getGroundHeight(seat.aisleX, seat.aisleZ, seat.y);
       this.currentGroundY = aisleY;
       this.pos.set(seat.aisleX, aisleY + PLAYER_EYE_HEIGHT, seat.aisleZ);
       this.yaw = this.targetYaw = seat.yaw;
       this.pitch = this.targetPitch = 0;
     }
+    this.updateZoneCulling(true);
     this.callbacks.onSeatChange?.(null);
   }
 
@@ -1161,7 +1511,7 @@ export class SchoolSceneController {
         this.pos.x,
         this.pos.z,
         this.currentZone,
-        Boolean(this.seatedSeat),
+        Boolean(this.seatedSeat?.triggersPortal),
         project.schoolDivision
       );
       if (nextChapter !== this.storyChapterIndex) {
@@ -1173,33 +1523,53 @@ export class SchoolSceneController {
     return false;
   }
 
-  private checkProjectHover(clientX: number, clientY: number): void {
-    const project = this.raycastBoothAtPointer(clientX, clientY);
-    const nextId = project?.id ?? null;
-    if (nextId !== this.hoveredProjectId) {
-      this.hoveredProjectId = nextId;
-      this.container.style.cursor = nextId ? 'pointer' : '';
-      this.callbacks.onProjectHover?.(project);
-    }
-  }
-
-  private trySitAtPointer(clientX: number, clientY: number): void {
-    if (!this.avicennaGroup?.visible || this.seatInteractiveMeshes.length === 0) return;
+  private raycastSeatAtPointer(clientX: number, clientY: number): SeatPoint | null {
+    if (this.mode !== 'walk' || this.seatRegistries.length === 0) return null;
     const rect = this.container.getBoundingClientRect();
     this.pointerNDC.x = ((clientX - rect.left) / rect.width) * 2 - 1;
     this.pointerNDC.y = -((clientY - rect.top) / rect.height) * 2 + 1;
     this.camera.updateMatrixWorld();
     this.raycaster.setFromCamera(this.pointerNDC, this.camera);
 
-    const hits = this.raycaster.intersectObjects(this.seatInteractiveMeshes, false);
-    if (hits.length > 0) {
-      const hit = hits[0];
-      if (hit.instanceId !== undefined && hit.distance < 32) {
-        const seat = this.seats[hit.instanceId];
-        if (seat) {
-          this.sitOnSeat(seat);
+    let bestDist = Infinity;
+    let bestSeat: SeatPoint | null = null;
+    for (let i = 0; i < this.seatRegistries.length; i++) {
+      const reg = this.seatRegistries[i];
+      if (!reg.group?.visible || reg.meshes.length === 0) continue;
+      const hits = this.raycaster.intersectObjects(reg.meshes, false);
+      if (hits.length > 0) {
+        const hit = hits[0];
+        if (hit.instanceId !== undefined && hit.distance <= reg.maxDist && hit.distance < bestDist) {
+          const seat = reg.seats[hit.instanceId];
+          if (seat) {
+            bestDist = hit.distance;
+            bestSeat = seat;
+          }
         }
       }
+    }
+    return bestSeat;
+  }
+
+  private checkPointerHover(clientX: number, clientY: number): void {
+    const project = this.raycastBoothAtPointer(clientX, clientY);
+    const nextId = project?.id ?? null;
+    const seatHit = !nextId && this.mode === 'walk' ? Boolean(this.raycastSeatAtPointer(clientX, clientY)) : false;
+
+    if (nextId !== this.hoveredProjectId) {
+      this.hoveredProjectId = nextId;
+      this.callbacks.onProjectHover?.(project);
+    }
+    if (seatHit !== this.hoveringSeat || Boolean(nextId)) {
+      this.hoveringSeat = seatHit;
+      this.container.style.cursor = nextId || seatHit ? 'pointer' : '';
+    }
+  }
+
+  private trySitAtPointer(clientX: number, clientY: number): void {
+    const seat = this.raycastSeatAtPointer(clientX, clientY);
+    if (seat) {
+      this.sitOnSeat(seat);
     }
   }
 
@@ -1224,7 +1594,7 @@ export class SchoolSceneController {
       const res = resolvePlayerPosition(this.pos.x, this.pos.z, hitPt.x, hitPt.z, this.currentGroundY);
       this.autoTarget = new THREE.Vector3(res.x, 0, res.z);
       const ringMat = this.targetRing.material as THREE.MeshBasicMaterial;
-      this.targetRing.position.set(res.x, getGroundHeight(res.x, res.z) + 0.05, res.z);
+      this.targetRing.position.set(res.x, res.groundY + 0.05, res.z);
       ringMat.opacity = 0.85;
     }
   }
@@ -1271,8 +1641,8 @@ export class SchoolSceneController {
     this.elapsed += dt;
     this.updateFlags(this.elapsed);
 
-    // 1. Bi-Directional Main Entrance Glass Double Doors (swings AWAY from whichever side player approaches!)
-    if (this.entranceDoors && this.mainBuildingsGroup.visible) {
+    // 1. Bi-Directional Main Entrance Glass Double Doors (always animated while portal is visible!)
+    if (this.entranceDoors && this.mainEntrancePortalGroup.visible) {
       const distToDoor = Math.hypot(
         this.pos.x - this.entranceDoors.centerX,
         this.pos.z - this.entranceDoors.centerZ
@@ -1294,8 +1664,8 @@ export class SchoolSceneController {
       this.entranceDoors.rightPivot.rotation.y = -this.doorOpenAngle;
     }
 
-    // 2. Bi-Directional Avicenna Hall Quilted Double Doors (swings AWAY from West lobby OR East hall!)
-    if (this.avicennaDoors && this.lobbyGroup.visible) {
+    // 2. Bi-Directional Avicenna Hall Quilted Double Doors (always animated while portal is visible!)
+    if (this.avicennaDoors && this.avicennaDoorPortalGroup.visible) {
       const distToAv = Math.hypot(
         this.pos.x - this.avicennaDoors.centerX,
         this.pos.z - this.avicennaDoors.centerZ
@@ -1340,6 +1710,41 @@ export class SchoolSceneController {
       this.passageDoors.rightPivot.rotation.y = -this.passDoorOpenAngle;
     }
 
+    // 3a. Automatic Black-Framed Glass Sliding Doors at Exterior Basement Entrance (`حوزه مرکزی`)
+    if (this.basementSlidingDoors && this.basementSlidingPortalGroup.visible) {
+      const sd = this.basementSlidingDoors;
+      const distSlide = Math.hypot(this.pos.x - sd.centerX, this.pos.z - sd.centerZ);
+      const nearLevel = Math.abs(this.currentGroundY - sd.centerY) < 1.55;
+      const targetSlide = this.mode === 'walk' && nearLevel && distSlide < 3.4 ? 1 : 0;
+      this.basementSlideProgress = expDamp(this.basementSlideProgress, targetSlide, 7.2, dt);
+      sd.northLeaf.position.z = sd.northClosedZ - sd.maxSlide * this.basementSlideProgress;
+      sd.southLeaf.position.z = sd.southClosedZ + sd.maxSlide * this.basementSlideProgress;
+    }
+
+    // 3ab. Bi-Directional Executive Sadra Conference Hall Door (`سالن جلسات صدرا • 2P13`)
+    if (this.sadraDoor && this.sadraDoorPortalGroup.visible) {
+      const distSadra = Math.hypot(
+        this.pos.x - this.sadraDoor.centerX,
+        this.pos.z - this.sadraDoor.centerZ
+      );
+      const nearBasementLevel = this.currentGroundY < -0.5;
+      // Hinged at East jamb (+X), leaf extends -X -> negative Y angle swings inward (-Z) away from corridor!
+      const approachSign = this.pos.z >= this.sadraDoor.centerZ ? -1 : 1;
+      const step = computeBidirectionalDoorStep(
+        this.sadraDoorAngle,
+        this.sadraDoorLockedDir,
+        this.mode === 'walk' && nearBasementLevel,
+        distSadra,
+        approachSign,
+        2.85,
+        1.42,
+        dt
+      );
+      this.sadraDoorAngle = step.angle;
+      this.sadraDoorLockedDir = step.lockedDir;
+      this.sadraDoor.pivot.rotation.y = this.sadraDoorAngle;
+    }
+
     // 3b. Animate Starfield Twinkle Time & Marching Glow Along 3D Dashed Storyline Floor Path
     if (this.skyMat) {
       this.skyMat.uniforms.uTime.value = this.elapsed;
@@ -1366,9 +1771,9 @@ export class SchoolSceneController {
       }
     }
 
-    // 4. 3-Act Dramatic 3D Stage Portal Opening & Vortex Suction Sequence!
+    // 4. 3-Act Dramatic 3D Stage Portal Opening & Vortex Suction Sequence (Avicenna Auditorium seats ONLY!)
     let cameraRoll = 0;
-    if (this.seatedSeat && this.mode === 'walk') {
+    if (this.seatedSeat?.triggersPortal && this.mode === 'walk') {
       this.portalSeqTime = Math.max(0, (performance.now() - this.portalStartMs) / 1000);
       const t = this.portalSeqTime;
 
@@ -1384,7 +1789,7 @@ export class SchoolSceneController {
         const scale = Math.max(0.35, openEase * 1.18 + suctionBoost * 0.45);
         this.portalRig.root.scale.setScalar(scale);
         this.portalRig.vortexMat.uniforms.uOpen.value = Math.max(0.55, openEase);
-        this.portalRig.portalLight.intensity = Math.max(4.0, openEase * (9.5 + Math.sin(t * 9.0) * 1.4));
+        this.portalLightIntensity = Math.max(4.0, openEase * (9.5 + Math.sin(t * 9.0) * 1.4));
 
         const spCount = this.portalRig.sparkCount;
         for (let i = 0; i < spCount; i++) {
@@ -1404,10 +1809,7 @@ export class SchoolSceneController {
       }
 
       // Dim auditorium house lights dramatically so the cyan-violet stage portal commands the theater
-      const dimFactor = 1.0 - Math.min(1, t / 1.1) * 0.72;
-      for (let i = 0; i < this.avicennaLights.length; i++) {
-        this.avicennaLights[i].intensity = (this.avicennaBaseLightIntensities[i] ?? 1.7) * dimFactor;
-      }
+      this.avicennaDimFactor = 1.0 - Math.min(1, t / 1.1) * 0.72;
 
       if (this.stageScreenMat) {
         this.stagePortalGlow = expDamp(this.stagePortalGlow, 1.5, 4.5, dt);
@@ -1438,7 +1840,7 @@ export class SchoolSceneController {
     if (this.mode === 'walk') {
       if (this.seatedSeat) {
         const seat = this.seatedSeat;
-        if (this.portalPhase === 'opening') {
+        if (seat.triggersPortal && this.portalPhase === 'opening') {
           // Act 1: Settle into the velvet chair while watching the 3D portal erupt open on stage!
           this.yaw = expDamp(this.yaw, seat.yaw, 9, dt);
           this.pitch = expDamp(this.pitch, 0.04, 9, dt);
@@ -1448,7 +1850,7 @@ export class SchoolSceneController {
           const openFov = 58 - Math.min(1, this.portalSeqTime / 2.0) * 6;
           this.camera.fov = expDamp(this.camera.fov, openFov, 6, dt);
           this.camera.updateProjectionMatrix();
-        } else if (this.portalPhase === 'suction') {
+        } else if (seat.triggersPortal && this.portalPhase === 'suction') {
           // Act 2: Gravitational Vortex Pull straight down Avicenna Hall INTO the blazing stage portal!
           const p = Math.max(0, Math.min(1, (this.portalSeqTime - 2.0) / 1.6));
           const accel = p * p * (0.45 + 0.55 * p);
@@ -1461,6 +1863,13 @@ export class SchoolSceneController {
           cameraRoll = Math.sin(p * Math.PI * 3.5) * 0.12 * p;
           this.camera.fov = 52 + accel * 48;
           this.camera.updateProjectionMatrix();
+        } else if (!seat.triggersPortal) {
+          // Standard Campus Chair or Bench: Smooth seated eye position + full 360° free look-around!
+          this.yaw = expDamp(this.yaw, this.targetYaw, 14, dt);
+          this.pitch = expDamp(this.pitch, this.targetPitch, 14, dt);
+          this.pos.x = expDamp(this.pos.x, seat.x, 10, dt);
+          this.pos.y = expDamp(this.pos.y, seat.y + (seat.sitEyeHeight ?? 1.04), 10, dt);
+          this.pos.z = expDamp(this.pos.z, seat.z, 10, dt);
         }
       } else {
         this.yaw = expDamp(this.yaw, this.targetYaw, 14, dt);
@@ -1550,8 +1959,8 @@ export class SchoolSceneController {
 
     this.updateZoneCulling(false);
 
-    // Evaluate guided storyline progression & keep dashed path synced across campuses/zones
-    if (!this.seatedSeat) {
+    // Evaluate guided storyline progression (keep Basement & Sadra completely outside the storyline!)
+    if (!this.seatedSeat && this.currentZone !== 'basement' && this.currentZone !== 'sadra') {
       const nextChapter = evaluateStoryProgress(
         this.storyChapterIndex,
         this.pos.x,
@@ -1566,10 +1975,18 @@ export class SchoolSceneController {
       }
     }
 
-    // Smoothly blend outdoor/indoor lighting intensities so doorway crossings feel silky with zero snap
+    // Smoothly blend outdoor/indoor lighting & pooled interior PointLights with zero frame hitch
     this.sunLight.intensity = expDamp(this.sunLight.intensity, this.targetSunIntensity, 7.5, dt);
     this.hemiLight.intensity = expDamp(this.hemiLight.intensity, this.targetHemiIntensity, 7.5, dt);
     this.fillLight.intensity = expDamp(this.fillLight.intensity, this.targetFillIntensity, 7.5, dt);
+    for (let i = 0; i < this.lightPool.length; i++) {
+      this.lightPool[i].intensity = expDamp(
+        this.lightPool[i].intensity,
+        this.lightPoolTargetIntensities[i],
+        9.0,
+        dt
+      );
+    }
   }
 
   private afterDraw(cb: () => void): void {

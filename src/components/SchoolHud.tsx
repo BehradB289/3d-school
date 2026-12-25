@@ -321,6 +321,7 @@ export const SchoolHud: React.FC<SchoolHudProps> = ({
                       <button
                         key={vp.id}
                         type="button"
+                        data-testid={`view-btn-${vp.id}`}
                         onClick={() => {
                           onSelectView(vp.id);
                           setSettingsOpen(false);

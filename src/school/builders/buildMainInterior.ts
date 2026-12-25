@@ -1,16 +1,20 @@
 import * as THREE from 'three';
-import { createRailSegment } from '../geometryHelpers';
+import { buildSeatHitboxMesh, createRailSegment } from '../geometryHelpers';
 import type { SchoolMaterials } from '../materials';
 import type { SchoolTextures } from '../textures';
 
+import type { LightSlotConfig, SeatPoint } from '../types';
 import type { EntranceDoorRig } from './buildMainBuildings';
 
 export interface MainInteriorResult {
   group: THREE.Group;
   exteriorShell: THREE.Group;
+  avicennaDoorPortalGroup: THREE.Group;
   walkableMeshes: THREE.Object3D[];
   avicennaDoors: EntranceDoorRig;
-  lights: THREE.PointLight[];
+  lightConfigs: LightSlotConfig[];
+  seats: SeatPoint[];
+  seatHitboxMesh: THREE.InstancedMesh | null;
 }
 
 /**
@@ -29,7 +33,8 @@ export function buildMainInterior(
   const exteriorShell = new THREE.Group();
   exteriorShell.name = 'main_interior_exterior_shell';
   const walkableMeshes: THREE.Object3D[] = [];
-  const lights: THREE.PointLight[] = [];
+  const lightConfigs: LightSlotConfig[] = [];
+  const seats: SeatPoint[] = [];
 
   const FLOOR_Y = 1.4;
   const DADO_H = 1.25; // Y: 1.40 -> 2.65
@@ -223,21 +228,12 @@ export function buildMainInterior(
     });
   });
 
-  // 3 Balanced Unshadowed Interior PointLights (calibrated architectural contrast, toggled off when outside)
-  const lightSouth = new THREE.PointLight(0xfff8ee, 1.15, 18, 1.35);
-  lightSouth.position.set(-1.5, 4.55, -24.5);
-  group.add(lightSouth);
-  lights.push(lightSouth);
-
-  const lightNorth = new THREE.PointLight(0xf6fbff, 1.18, 19, 1.35);
-  lightNorth.position.set(-1.5, 4.55, -34.0);
-  group.add(lightNorth);
-  lights.push(lightNorth);
-
-  const lightStairs = new THREE.PointLight(0xd9ecff, 0.82, 15, 1.45);
-  lightStairs.position.set(-1.5, 5.75, -40.2);
-  group.add(lightStairs);
-  lights.push(lightStairs);
+  // 3 Balanced Unshadowed Interior Light Configs (driven by zero-recompile pooled PointLight rig!)
+  lightConfigs.push(
+    { x: -1.5, y: 4.55, z: -24.5, color: 0xfff8ee, intensity: 1.15, distance: 18, decay: 1.35 },
+    { x: -1.5, y: 4.55, z: -34.0, color: 0xf6fbff, intensity: 1.18, distance: 19, decay: 1.35 },
+    { x: -1.5, y: 5.75, z: -40.2, color: 0xd9ecff, intensity: 0.88, distance: 16, decay: 1.4 }
+  );
 
   // =========================================================================
   // 4. INTERIOR PANELED WALL SEGMENTS (Wood Dado + White PVC Upper + Brown Cornice)
@@ -796,7 +792,8 @@ export function buildMainInterior(
     avGroup.add(sw);
   });
 
-  group.add(avGroup);
+  // Mounted in dedicated portal group so Avicenna quilted double doors NEVER vanish from either Lobby or Avicenna Hall!
+  const avicennaDoorPortalGroup = avGroup;
 
   // =========================================================================
   // 8. WEST & EAST WALKABLE SIDE CORRIDOR OPENINGS
@@ -834,10 +831,27 @@ export function buildMainInterior(
   const wVent = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.24, 0.62), M.chrome);
   wVent.position.set(-5.76, 4.66, -35.0);
   group.add(wVent);
-  // Dark wood bench on South side + gray classroom door on North side
+  // Dark wood bench on South side (2 sit-able slots facing North -Z) + gray classroom door on North side
   const wBench = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.45, 0.44), woodTrimMat);
   wBench.position.set(-7.5, FLOOR_Y + 0.225, -33.92);
   group.add(wBench);
+  [-7.95, -7.05].forEach((bx, idx) => {
+    seats.push({
+      id: idx,
+      row: 0,
+      col: idx,
+      side: 'south',
+      x: bx,
+      y: FLOOR_Y,
+      z: -33.92,
+      aisleX: bx,
+      aisleZ: -34.85,
+      yaw: 0,
+      label: 'نیمکت راهرو غربی لابی',
+      sitEyeHeight: 1.02,
+      triggersPortal: false,
+    });
+  });
   const wDoor = new THREE.Mesh(
     new THREE.BoxGeometry(0.95, 2.05, 0.05),
     new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.45 })
@@ -945,22 +959,25 @@ export function buildMainInterior(
   backWallUpper.position.set(-1.5, 6.1, -42.54);
   group.add(backWallUpper);
 
-  // Outer Stairwell Side Walls (continuing dark-brown dado + fluted off-white PVC paneling cleanly down into basement!)
+  // Outer Stairwell Side Walls (X = -5.79 West & X = +2.79 East):
+  //   BOTH Left & Right descending flights descend North to the full-width checkered mid-landing (Y = 0.00)!
+  //   So both side walls extend cleanly down to Y = 0.00 along the full stairwell depth (Z: -42.54..-37.20).
   [-5.79, 2.79].forEach((sx) => {
     const rotY = sx < 0 ? Math.PI / 2 : -Math.PI / 2;
-    const swLower = new THREE.Mesh(new THREE.PlaneGeometry(5.4, 2.5), woodDadoMat);
+    const isWest = sx < 0;
+    const swLower = new THREE.Mesh(new THREE.PlaneGeometry(5.36, 2.62), woodDadoMat);
     swLower.rotation.y = rotY;
-    swLower.position.set(sx, 1.35, -39.9);
+    swLower.position.set(sx, 1.31, -39.88);
     group.add(swLower);
 
-    const swCap = new THREE.Mesh(new THREE.BoxGeometry(5.4, 0.055, 0.04), woodTrimMat);
+    const swCap = new THREE.Mesh(new THREE.BoxGeometry(5.36, 0.055, 0.04), woodTrimMat);
     swCap.rotation.y = rotY;
-    swCap.position.set(sx + (sx < 0 ? 0.02 : -0.02), 2.6, -39.9);
+    swCap.position.set(sx + (isWest ? 0.02 : -0.02), 2.62, -39.88);
     group.add(swCap);
 
-    const swUpper = new THREE.Mesh(new THREE.PlaneGeometry(5.4, 4.85), whitePanelMat);
+    const swUpper = new THREE.Mesh(new THREE.PlaneGeometry(5.36, 4.82), whitePanelMat);
     swUpper.rotation.y = rotY;
-    swUpper.position.set(sx, 5.02, -39.9);
+    swUpper.position.set(sx, 5.03, -39.88);
     group.add(swUpper);
 
     // Green Emergency Exit sign mounted along each descending stairwell wall
@@ -1003,12 +1020,14 @@ export function buildMainInterior(
     underLip.position.set(-1.5, stepTopY - 0.036, zCenter + stairRun / 2 + 0.008);
     group.add(underLip);
   }
-  // Solid enclosed concrete substructure under stairs so zero gaps are visible from flanking descending stairwells
-  const stairCore = new THREE.Mesh(new THREE.BoxGeometry(3.38, 1.5, 3.4), stoneRiserMat);
-  stairCore.position.set(-1.5, 0.75, -38.9);
-  group.add(stairCore);
+  // Sloped white concrete underside soffit hugging the central ascending flight so the
+  // central Basement descending stairs directly underneath have a clean 2.6m+ headroom!
+  const centralUnderSoffit = new THREE.Mesh(new THREE.BoxGeometry(3.42, 0.16, 3.88), soffitShadeMat);
+  centralUnderSoffit.position.set(-1.5, 2.12, -38.9);
+  centralUnderSoffit.rotation.x = 0.487;
+  group.add(centralUnderSoffit);
 
-  // Mid-Landing Slab (X: -3.2..+0.2, Z: -40.6..-42.55, Y = 3.2m) + stone fascia side skirts
+  // Mid-Landing Slab (X: -3.2..+0.2, Z: -40.6..-42.55, Y = 3.2m) — underside sits at Y=2.96m above checkered basement landing!
   const midLanding = new THREE.Mesh(new THREE.BoxGeometry(3.44, 0.24, 1.98), corrFloorMat);
   midLanding.position.set(-1.5, 3.08, -41.58);
   group.add(midLanding);
@@ -1184,41 +1203,15 @@ export function buildMainInterior(
     );
   });
 
-  // 9d. Flanking Left & Right Descending Basement Stairs & Shaded Lower Checkered Landing!
-  const shadedBasementTurf = new THREE.MeshStandardMaterial({
-    color: 0x8ea388,
-    map: T.stairTurf,
-    roughness: 0.96,
-  });
-  const shadedBasementFloor = new THREE.MeshStandardMaterial({
-    color: 0xb8bec0,
-    map: corrFloorTex,
-    roughness: 0.52,
-  });
+  // 9d. Twin Recessed Barred Stairwell Windows on North Back Wall above Checkered Basement Mid-Landing
+  //     (BOTH walkable Left & Right descending flights + full-width checkered landing are built in buildBasementCentral.ts!)
   [-4.55, 1.55].forEach((bx) => {
-    const descSteps = 8;
-    const dRise = 1.4 / descSteps;
-    const dRun = 3.2 / descSteps;
-    for (let s = 0; s < descSteps; s++) {
-      const yTop = FLOOR_Y - (s + 1) * dRise;
-      const zPos = -37.25 - (s + 0.5) * dRun;
-      const step = new THREE.Mesh(new THREE.BoxGeometry(2.38, dRise + 0.04, dRun + 0.02), shadedBasementTurf);
-      step.position.set(bx, yTop - dRise / 2, zPos);
-      group.add(step);
-    }
-    // Lower basement tiled landing visible at the bottom (Y = 0.0)
-    const lowerFloor = new THREE.Mesh(new THREE.BoxGeometry(2.42, 0.08, 2.2), shadedBasementFloor);
-    lowerFloor.position.set(bx, 0.02, -41.5);
-    group.add(lowerFloor);
-
-    // Recessed barred basement landing window on North back wall
     const bWinFrame = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.86, 0.1), stairCeilingMat);
     bWinFrame.position.set(bx, 1.65, -42.5);
     group.add(bWinFrame);
     const bWinPane = new THREE.Mesh(new THREE.PlaneGeometry(1.04, 0.72), aqWinMat);
     bWinPane.position.set(bx, 1.65, -42.44);
     group.add(bWinPane);
-    // Vertical security bars over lower basement window
     for (let bar = -0.38; bar <= 0.38; bar += 0.19) {
       const bBar = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.72, 6), M.whiteMetal);
       bBar.position.set(bx + bar, 1.65, -42.41);
@@ -1226,6 +1219,20 @@ export function buildMainInterior(
     }
   });
 
+  const seatHitboxMesh = buildSeatHitboxMesh(seats, 'lobby_seat_hitboxes');
+  if (seatHitboxMesh) {
+    group.add(seatHitboxMesh);
+  }
+
   scene.add(group);
-  return { group, exteriorShell, walkableMeshes, avicennaDoors, lights };
+  return {
+    group,
+    exteriorShell,
+    avicennaDoorPortalGroup,
+    walkableMeshes,
+    avicennaDoors,
+    lightConfigs,
+    seats,
+    seatHitboxMesh,
+  };
 }

@@ -23,11 +23,19 @@ function detectInitialJoystick(): boolean {
   );
 }
 
+function toPersianDigits(num: number): string {
+  return String(Math.round(num)).replace(/\d/g, (d) => '۰۱۲۳۴۵۶۷۸۹'[Number(d)]);
+}
+
 export default function App() {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const controllerRef = useRef<SchoolSceneController | null>(null);
 
   const [ready, setReady] = useState(false);
+  const [loadProgress, setLoadProgress] = useState<{ percent: number; label: string }>({
+    percent: 4,
+    label: 'در حال بارگذاری کامل محیط سه‌بعدی مجتمع...',
+  });
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [contextLost, setContextLost] = useState(false);
 
@@ -61,6 +69,7 @@ export default function App() {
     if (!el) return;
 
     const controller = new SchoolSceneController(el, {
+      onProgress: (percent, label) => setLoadProgress({ percent, label }),
       onReady: () => setReady(true),
       onError: (msg) => {
         setReady(true);
@@ -205,16 +214,33 @@ export default function App() {
         onStandUp={handleStandUp}
       />
 
-      {/* Clean Loading Screen */}
+      {/* Clean First-Load Complete Preload Screen */}
       {!ready && (
-        <div className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-slate-950/95">
-          <div className="w-11 h-11 rounded-full border-4 border-sky-400/30 border-t-sky-400 animate-spin mb-4" />
-          <p className="text-base sm:text-lg font-bold text-white mb-1">
+        <div
+          data-testid="school-loading-overlay"
+          className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-slate-950/95 px-6"
+        >
+          <div className="w-11 h-11 rounded-full border-4 border-sky-400/25 border-t-sky-400 animate-spin mb-4" />
+          <p className="text-base sm:text-lg font-bold text-white mb-1.5">
             مجتمع آموزشی علوم پزشکی شیراز
           </p>
-          <p className="text-xs sm:text-sm text-sky-200/80">
-            در حال آماده‌سازی نمایشگاه سه‌بعدی ۵۰ پروژه دانش‌آموزی...
+          <p className="text-xs sm:text-sm text-sky-200/85 mb-4 text-center">
+            {loadProgress.label}
           </p>
+          <div className="w-64 sm:w-80">
+            <div className="h-2 w-full rounded-full bg-slate-800 overflow-hidden border border-white/10">
+              <div
+                className="h-full rounded-full bg-gradient-to-l from-sky-400 via-cyan-300 to-emerald-400 transition-[width] duration-200 ease-out"
+                style={{ width: `${Math.max(4, Math.min(100, loadProgress.percent))}%` }}
+              />
+            </div>
+            <div className="mt-2 flex items-center justify-between text-[11px] text-slate-300/80">
+              <span>بارگذاری یک‌جای همه بخش‌ها برای حرکت بدون لگ</span>
+              <span className="font-bold text-sky-300 tabular-nums">
+                {toPersianDigits(loadProgress.percent)}٪
+              </span>
+            </div>
+          </div>
         </div>
       )}
 

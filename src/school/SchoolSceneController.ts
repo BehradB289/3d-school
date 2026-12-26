@@ -7,6 +7,7 @@ import {
   type SlidingGlassDoorRig,
 } from './builders/buildBasementCentral';
 import { buildExhibitionBooths } from './builders/buildExhibitionBooths';
+import { buildGirlsHighSchool } from './builders/buildGirlsHighSchool';
 import { buildGirlsSchool } from './builders/buildGirlsSchool';
 import { buildGround } from './builders/buildGround';
 import {
@@ -23,6 +24,7 @@ import { buildTrees } from './builders/buildTrees';
 import {
   BOYS_EXHIBITION_BOOTHS,
   GIRLS_EXHIBITION_BOOTHS,
+  GIRLS_HS_EXHIBITION_BOOTHS,
 } from './exhibitionProjects';
 import {
   computeIranSkyLighting,
@@ -157,11 +159,13 @@ export class SchoolSceneController {
   private skyMesh!: THREE.Mesh;
 
   // Visibility-culled zone groups:
-  // - exteriorCampusGroup: Boys' Yard + Boys' 29 booths (culled indoors & deep inside Girls' Yard!)
-  // - girlsCampusGroup: Girls' School + Girls' 21 booths (culled indoors & in Boys' Yard!)
-  // - sharedCampusGroup: Shared Mosque + dividing wall (visible outdoors across both yards!)
+  // - exteriorCampusGroup: Boys' Yard + Boys' 29 booths (culled indoors & deep inside Girls' Yards!)
+  // - girlsCampusGroup: Girls' Elementary + Girls' Kids 10 booths (culled indoors, Boys' Yard & deep inside Girls' HS!)
+  // - girlsHsCampusGroup: Girls' High School + Girls' Secondary 11 booths (culled indoors & East of Girls' Elementary!)
+  // - sharedCampusGroup: Shared Mosque + Boys/Girls dividing wall (visible outdoors across Boys' & Girls' Elem!)
   private exteriorCampusGroup!: THREE.Group;
   private girlsCampusGroup!: THREE.Group;
+  private girlsHsCampusGroup!: THREE.Group;
   private sharedCampusGroup!: THREE.Group;
   private mainBuildingsGroup!: THREE.Group;
   private interiorExteriorShells!: THREE.Group;
@@ -176,9 +180,11 @@ export class SchoolSceneController {
   private avicennaDoorPortalGroup!: THREE.Group;
   private basementSlidingPortalGroup!: THREE.Group;
   private sadraDoorPortalGroup!: THREE.Group;
+  private girlsHsGatePortalGroup!: THREE.Group;
   private entranceInteriorOccluder: THREE.Mesh | null = null;
   private entranceExteriorOccluder: THREE.Mesh | null = null;
   private passageOccluder: THREE.Mesh | null = null;
+  private girlsHsGateOccluder: THREE.Mesh | null = null;
   private basementInteriorOccluder: THREE.Mesh | null = null;
   private basementExteriorOccluder: THREE.Mesh | null = null;
 
@@ -231,17 +237,20 @@ export class SchoolSceneController {
   private passageDoors: EntranceDoorRig | null = null;
   private basementSlidingDoors: SlidingGlassDoorRig | null = null;
   private sadraDoor: SingleSwingDoorRig | null = null;
+  private girlsHsGate: SingleSwingDoorRig | null = null;
   private doorOpenAngle = 0;
   private doorLockedDir = 0;
   private avDoorOpenAngle = 0;
   private avDoorLockedDir = 0;
   private passDoorOpenAngle = 0;
   private passDoorLockedDir = 0;
+  private girlsHsGateAngle = 0;
+  private girlsHsGateLockedDir = 0;
   private basementSlideProgress = 0;
   private sadraDoorAngle = 0;
   private sadraDoorLockedDir = 0;
 
-  // Universal Campus Seating Registries (324 sit-able chairs & benches across all 8 culled zones) + Avicenna Portal Vortex
+  // Universal Campus Seating Registries (sit-able chairs & benches across all 9 culled zones) + Avicenna Portal Vortex
   private seatRegistries: Array<{
     group: THREE.Group;
     meshes: THREE.Object3D[];
@@ -258,9 +267,10 @@ export class SchoolSceneController {
   private suctionStartPitch = 0;
   private readonly portalSparkDummy = new THREE.Object3D();
 
-  // Interactive 50-Project Exhibition Booths (split cleanly between Boys' & Girls' culled groups!)
+  // Interactive 50-Project Exhibition Booths (split cleanly across Boys', Girls' Elementary & Girls' High School!)
   private boysBoothHitboxMesh: THREE.InstancedMesh | null = null;
   private girlsBoothHitboxMesh: THREE.InstancedMesh | null = null;
+  private girlsHsBoothHitboxMesh: THREE.InstancedMesh | null = null;
   private boothScreenMaterials: THREE.MeshStandardMaterial[] = [];
   private exhibitionTextures: THREE.Texture[] = [];
   private hoveredProjectId: string | null = null;
@@ -311,7 +321,7 @@ export class SchoolSceneController {
   private readonly pointerNDC = new THREE.Vector2();
   private readonly pos = new THREE.Vector3(-1.5, PLAYER_EYE_HEIGHT, 7.5);
   private readonly vel = new THREE.Vector3();
-  private readonly orbitTarget = new THREE.Vector3(-14.0, 1.5, -2.0);
+  private readonly orbitTarget = new THREE.Vector3(-34.0, 1.5, -2.0);
   private autoTarget: THREE.Vector3 | null = null;
   private currentGroundY = 0;
 
@@ -321,8 +331,8 @@ export class SchoolSceneController {
   private pitch = 0.04;
   private targetYaw = 0;
   private targetPitch = 0.04;
-  private orbitRadius = 68;
-  private targetOrbitRadius = 68;
+  private orbitRadius = 86;
+  private targetOrbitRadius = 86;
   private orbitTheta = 0.34;
   private targetOrbitTheta = 0.34;
   private orbitPhi = 0.92;
@@ -460,7 +470,13 @@ export class SchoolSceneController {
       }
 
       // Lightweight throttled desktop hover check for visible 3D exhibition booths & sit-able chairs/benches
-      if (e.pointerType === 'mouse' && (this.mode === 'walk' || this.boysBoothHitboxMesh || this.girlsBoothHitboxMesh)) {
+      if (
+        e.pointerType === 'mouse' &&
+        (this.mode === 'walk' ||
+          this.boysBoothHitboxMesh ||
+          this.girlsBoothHitboxMesh ||
+          this.girlsHsBoothHitboxMesh)
+      ) {
         const now = performance.now();
         if (now - this.lastHoverCheck > 45) {
           this.lastHoverCheck = now;
@@ -503,7 +519,7 @@ export class SchoolSceneController {
     this.onWheel = (e) => {
       if (this.mode === 'aerial') {
         e.preventDefault();
-        this.targetOrbitRadius = Math.max(20, Math.min(118, this.targetOrbitRadius + e.deltaY * 0.045));
+        this.targetOrbitRadius = Math.max(20, Math.min(165, this.targetOrbitRadius + e.deltaY * 0.045));
       }
     };
 
@@ -580,6 +596,7 @@ export class SchoolSceneController {
     add(this.basementSlidingDoors?.northLeaf);
     add(this.basementSlidingDoors?.southLeaf);
     add(this.sadraDoor?.pivot);
+    add(this.girlsHsGate?.pivot);
     add(this.sadraBriefingRig?.actorSquad.group);
     add(this.sadraBriefingRig?.launchConsoleGroup);
     add(this.sadraBriefingRig?.projectorBeamMesh);
@@ -691,6 +708,10 @@ export class SchoolSceneController {
       this.girlsCampusGroup.name = 'zone_girls_exterior_campus';
       this.scene.add(this.girlsCampusGroup);
 
+      this.girlsHsCampusGroup = new THREE.Group();
+      this.girlsHsCampusGroup.name = 'zone_girls_hs_exterior_campus';
+      this.scene.add(this.girlsHsCampusGroup);
+
       this.sharedCampusGroup = new THREE.Group();
       this.sharedCampusGroup.name = 'zone_shared_perimeter';
       this.scene.add(this.sharedCampusGroup);
@@ -705,6 +726,7 @@ export class SchoolSceneController {
 
       const extSceneProxy = this.exteriorCampusGroup as unknown as THREE.Scene;
       const girlsSceneProxy = this.girlsCampusGroup as unknown as THREE.Scene;
+      const girlsHsSceneProxy = this.girlsHsCampusGroup as unknown as THREE.Scene;
       const sharedSceneProxy = this.sharedCampusGroup as unknown as THREE.Scene;
       const mainSceneProxy = this.mainBuildingsGroup as unknown as THREE.Scene;
 
@@ -769,6 +791,14 @@ export class SchoolSceneController {
       const girlsRes = buildGirlsSchool(girlsSceneProxy, this.textures, this.materials);
       this.walkableSurfaces.push(girlsRes.walkableGround);
       this.animatedFlags.push(...girlsRes.animatedFlags);
+
+      const girlsHsRes = buildGirlsHighSchool(girlsHsSceneProxy, this.textures, this.materials);
+      this.walkableSurfaces.push(girlsHsRes.walkableGround);
+      this.animatedFlags.push(...girlsHsRes.animatedFlags);
+      this.girlsHsGatePortalGroup = girlsHsRes.connectingGatePortalGroup;
+      this.girlsHsGate = girlsHsRes.connectingGate;
+      this.girlsHsGateOccluder = girlsHsRes.connectingGateOccluder;
+      this.scene.add(this.girlsHsGatePortalGroup);
       await this.yieldFrame();
       if (this.disposed) return;
 
@@ -777,10 +807,12 @@ export class SchoolSceneController {
       const expoRes = buildExhibitionBooths(
         this.exteriorCampusGroup,
         this.girlsCampusGroup,
+        this.girlsHsCampusGroup,
         maxAniso
       );
       this.boysBoothHitboxMesh = expoRes.boysHitboxMesh;
       this.girlsBoothHitboxMesh = expoRes.girlsHitboxMesh;
+      this.girlsHsBoothHitboxMesh = expoRes.girlsHsHitboxMesh;
       this.boothScreenMaterials = expoRes.screenMaterials;
       this.exhibitionTextures = expoRes.textures;
       await this.yieldFrame();
@@ -881,6 +913,12 @@ export class SchoolSceneController {
           maxDist: 18,
         },
         {
+          group: this.girlsHsCampusGroup,
+          meshes: girlsHsRes.seatHitboxMesh ? [girlsHsRes.seatHitboxMesh] : [],
+          seats: girlsHsRes.seats,
+          maxDist: 18,
+        },
+        {
           group: this.sharedCampusGroup,
           meshes: mosqueRes.seatHitboxMesh ? [mosqueRes.seatHitboxMesh] : [],
           seats: mosqueRes.seats,
@@ -917,6 +955,7 @@ export class SchoolSceneController {
       if (!this.isSoftwareGl) {
         this.exteriorCampusGroup.visible = true;
         this.girlsCampusGroup.visible = true;
+        this.girlsHsCampusGroup.visible = true;
         this.sharedCampusGroup.visible = true;
         this.mainBuildingsGroup.visible = true;
         this.interiorExteriorShells.visible = true;
@@ -929,6 +968,7 @@ export class SchoolSceneController {
         this.avicennaDoorPortalGroup.visible = true;
         this.basementSlidingPortalGroup.visible = true;
         this.sadraDoorPortalGroup.visible = true;
+        this.girlsHsGatePortalGroup.visible = true;
         if (this.portalRig) this.portalRig.root.visible = true;
 
         this.renderer.compile(this.scene, this.camera);
@@ -1230,12 +1270,14 @@ export class SchoolSceneController {
       mainDoorAngle: this.doorOpenAngle,
       avDoorAngle: this.avDoorOpenAngle,
       passDoorAngle: this.passDoorOpenAngle,
+      girlsHsGateAngle: this.girlsHsGateAngle,
       basementSlideProgress: this.basementSlideProgress,
       sadraDoorAngle: this.sadraDoorAngle,
     });
 
     this.exteriorCampusGroup.visible = vis.showBoysExterior;
     this.girlsCampusGroup.visible = vis.showGirlsExterior;
+    this.girlsHsCampusGroup.visible = vis.showGirlsHsExterior;
     this.sharedCampusGroup.visible = vis.showSharedCampus;
     this.mainBuildingsGroup.visible = vis.showMainBuildings;
     this.interiorExteriorShells.visible = vis.showInteriorShells;
@@ -1259,6 +1301,12 @@ export class SchoolSceneController {
     }
     if (this.passageOccluder) {
       this.passageOccluder.visible = vis.showPassageOccluder;
+    }
+    if (this.girlsHsGatePortalGroup) {
+      this.girlsHsGatePortalGroup.visible = vis.showGirlsHsGatePortal;
+    }
+    if (this.girlsHsGateOccluder) {
+      this.girlsHsGateOccluder.visible = vis.showGirlsHsGateOccluder;
     }
     this.basementSlidingPortalGroup.visible = vis.showBasementSlidingPortal;
     if (this.basementInteriorOccluder) {
@@ -1365,8 +1413,8 @@ export class SchoolSceneController {
   private rebuildStoryPath(force = false): void {
     if (!this.storyDashMesh || !this.storyBeaconGroup) return;
     const chapter = STORY_CHAPTERS[this.storyChapterIndex] ?? STORY_CHAPTERS[0];
-    const inGirlsSide = this.pos.x < -27.5 ? 'G' : 'B';
-    const routeKey = `${chapter.id}_${this.currentZone}_${inGirlsSide}`;
+    const campusSide = this.pos.x < -64.7 ? 'H' : this.pos.x < -27.5 ? 'G' : 'B';
+    const routeKey = `${chapter.id}_${this.currentZone}_${campusSide}`;
     if (!force && routeKey === this.storyRouteKey) return;
     this.storyRouteKey = routeKey;
 
@@ -2213,14 +2261,15 @@ export class SchoolSceneController {
   private raycastBoothAtPointer(clientX: number, clientY: number): ExhibitionProject | null {
     const checkBoys = Boolean(this.boysBoothHitboxMesh && this.exteriorCampusGroup?.visible);
     const checkGirls = Boolean(this.girlsBoothHitboxMesh && this.girlsCampusGroup?.visible);
-    if (!checkBoys && !checkGirls) return null;
+    const checkGirlsHs = Boolean(this.girlsHsBoothHitboxMesh && this.girlsHsCampusGroup?.visible);
+    if (!checkBoys && !checkGirls && !checkGirlsHs) return null;
 
     const rect = this.container.getBoundingClientRect();
     this.pointerNDC.x = ((clientX - rect.left) / rect.width) * 2 - 1;
     this.pointerNDC.y = -((clientY - rect.top) / rect.height) * 2 + 1;
     this.raycaster.setFromCamera(this.pointerNDC, this.camera);
 
-    const maxDist = this.mode === 'aerial' ? 145 : 22;
+    const maxDist = this.mode === 'aerial' ? 195 : 22;
     let bestDist = maxDist;
     let bestProject: ExhibitionProject | null = null;
 
@@ -2235,7 +2284,16 @@ export class SchoolSceneController {
     if (checkGirls && this.girlsBoothHitboxMesh) {
       const hits = this.raycaster.intersectObject(this.girlsBoothHitboxMesh, false);
       if (hits.length > 0 && hits[0].instanceId !== undefined && hits[0].distance <= bestDist) {
+        bestDist = hits[0].distance;
         bestProject = GIRLS_EXHIBITION_BOOTHS[hits[0].instanceId]?.project ?? null;
+      }
+    }
+
+    if (checkGirlsHs && this.girlsHsBoothHitboxMesh) {
+      const hits = this.raycaster.intersectObject(this.girlsHsBoothHitboxMesh, false);
+      if (hits.length > 0 && hits[0].instanceId !== undefined && hits[0].distance <= bestDist) {
+        bestDist = hits[0].distance;
+        bestProject = GIRLS_HS_EXHIBITION_BOOTHS[hits[0].instanceId]?.project ?? null;
       }
     }
 
@@ -2517,7 +2575,8 @@ export class SchoolSceneController {
     if (
       !this.mainBuildingsGroup?.visible &&
       !this.exteriorCampusGroup?.visible &&
-      !this.girlsCampusGroup?.visible
+      !this.girlsCampusGroup?.visible &&
+      !this.girlsHsCampusGroup?.visible
     ) {
       return;
     }
@@ -2615,6 +2674,29 @@ export class SchoolSceneController {
       this.passDoorLockedDir = step.lockedDir;
       this.passageDoors.leftPivot.rotation.y = this.passDoorOpenAngle;
       this.passageDoors.rightPivot.rotation.y = -this.passDoorOpenAngle;
+    }
+
+    // 3b. Bi-Directional White Metal Connecting Gate (Girls' Elementary NW <-> Girls' High School NE)
+    if (this.girlsHsGate && this.girlsHsGatePortalGroup?.visible) {
+      const distToHsGate = Math.hypot(
+        this.pos.x - this.girlsHsGate.centerX,
+        this.pos.z - this.girlsHsGate.centerZ
+      );
+      // Leaf extends +Z from North hinge: -Y swings West (into HS), +Y swings East (into Elem)
+      const approachSign = this.pos.x >= this.girlsHsGate.centerX ? -1 : 1;
+      const step = computeBidirectionalDoorStep(
+        this.girlsHsGateAngle,
+        this.girlsHsGateLockedDir,
+        this.mode === 'walk',
+        distToHsGate,
+        approachSign,
+        3.6,
+        1.42,
+        dt
+      );
+      this.girlsHsGateAngle = step.angle;
+      this.girlsHsGateLockedDir = step.lockedDir;
+      this.girlsHsGate.pivot.rotation.y = this.girlsHsGateAngle;
     }
 
     // 3a. Automatic Black-Framed Glass Sliding Doors at Exterior Basement Entrance (`حوزه مرکزی`)

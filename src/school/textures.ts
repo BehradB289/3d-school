@@ -1,9 +1,17 @@
 import * as THREE from 'three';
 import { createBasementTextures, type BasementTextures } from './basementTextures';
+import {
+  createGirlsHighSchoolTextures,
+  type GirlsHighSchoolTextures,
+} from './girlsHighSchoolTextures';
 import { createGirlsSchoolTextures, type GirlsSchoolTextures } from './girlsTextures';
 import { createInteriorTextures, type InteriorTextures } from './interiorTextures';
 
-export interface SchoolTextures extends InteriorTextures, GirlsSchoolTextures, BasementTextures {
+export interface SchoolTextures
+  extends InteriorTextures,
+    GirlsSchoolTextures,
+    GirlsHighSchoolTextures,
+    BasementTextures {
   turf: THREE.CanvasTexture;
   turfBump: THREE.CanvasTexture;
   redTurf: THREE.CanvasTexture;
@@ -876,6 +884,7 @@ export function createSchoolTextures(maxAnisotropy: number): SchoolTextures {
   return {
     ...createInteriorTextures(aniso),
     ...createGirlsSchoolTextures(aniso),
+    ...createGirlsHighSchoolTextures(aniso),
     ...createBasementTextures(aniso),
     turf,
     turfBump,

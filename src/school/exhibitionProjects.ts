@@ -180,19 +180,22 @@ function buildExhibitionLayout(): {
   booths.push(...r2.booths);
   colliders.push(...r2.colliders);
 
-  // 3. Girls' Secondary Pavilion (11 projects) — North-Center Promenade of Girls' Courtyard
+  // 3. Girls' Secondary Pavilion (11 projects) — Relocated cleanly to the Girls' First-Cycle High School Courtyard!
+  //    5 booths along North Green Plaza (split cleanly around the Grand Main Entrance axis X=-76.3)
+  //    + 6 booths along the wide South Concrete Promenade (keeping Blue Basketball & Volleyball Courts 100% open!)
   const r3 = layoutDivisionRows(
     girlsSec,
     [
-      { rowId: 'girls_sec_west', axis: 'z', x: -50.6, z: -14.5, facing: Math.PI / 2, count: 6 },
-      { rowId: 'girls_sec_east', axis: 'z', x: -34.2, z: -14.5, facing: -Math.PI / 2, count: 5 },
+      { rowId: 'girls_sec_north_w', axis: 'x', x: -86.2, z: -11.4, spacing: 2.2, facing: 0, count: 3 },
+      { rowId: 'girls_sec_north_e', axis: 'x', x: -72.8, z: -11.4, spacing: 2.2, facing: 0, count: 2 },
+      { rowId: 'girls_sec_south', axis: 'x', x: -85.4, z: 13.6, spacing: 2.7, facing: Math.PI, count: 6 },
     ],
     booths.length
   );
   booths.push(...r3.booths);
   colliders.push(...r3.colliders);
 
-  // 4. Girls' Kindergarten & Elementary Pavilion (10 projects) — South-Center Promenade of Girls' Courtyard
+  // 4. Girls' Kindergarten & Elementary Pavilion (10 projects) — Center Promenade of Girls' Elementary Courtyard
   const r4 = layoutDivisionRows(
     girlsKids,
     [
@@ -254,10 +257,10 @@ export const EXHIBITION_ARCHWAYS: ExhibitionArchwayConfig[] = [
     id: 'girls_sec',
     division: 'girls-secondary',
     title: 'نمایشگاه پروژه‌های دبیرستان دخترانه',
-    subtitle: 'علوم پزشکی شیراز — پژوهش، فناوری، نجوم و هنر',
-    xLeft: -50.6,
-    xRight: -34.2,
-    z: -16.05,
+    subtitle: 'دبیرستان دوره اول دخترانه — پژوهش، فناوری، نجوم و هنر',
+    xLeft: -83.0,
+    xRight: -72.0,
+    z: 11.2,
     primaryHex: '#3b0764',
     accentHex: '#c084fc',
   },
@@ -280,8 +283,11 @@ export const EXHIBITION_BOOTHS: ExhibitionBoothPlacement[] = BUILT.booths;
 export const BOYS_EXHIBITION_BOOTHS: ExhibitionBoothPlacement[] = BUILT.booths.filter((b) =>
   b.project.schoolDivision.startsWith('boys')
 );
-export const GIRLS_EXHIBITION_BOOTHS: ExhibitionBoothPlacement[] = BUILT.booths.filter((b) =>
-  b.project.schoolDivision.startsWith('girls')
+export const GIRLS_EXHIBITION_BOOTHS: ExhibitionBoothPlacement[] = BUILT.booths.filter(
+  (b) => b.project.schoolDivision === 'girls-kids'
+);
+export const GIRLS_HS_EXHIBITION_BOOTHS: ExhibitionBoothPlacement[] = BUILT.booths.filter(
+  (b) => b.project.schoolDivision === 'girls-secondary'
 );
 export const EXHIBITION_ROW_COLLIDERS: AABBCollider[] = BUILT.colliders;
 

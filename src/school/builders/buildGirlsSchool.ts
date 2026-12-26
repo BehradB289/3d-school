@@ -113,18 +113,16 @@ export function buildGirlsSchool(
   walkableGround.receiveShadow = true;
   group.add(walkableGround);
 
-  // Clean outer perimeter sidewalk frame around West/North/South edges for crisp aerial presentation
-  const outerWalkWest = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 62.5), M.concrete);
-  outerWalkWest.rotation.x = -Math.PI / 2;
-  outerWalkWest.position.set(-66.6, -0.02, -3.5);
-  outerWalkWest.receiveShadow = true;
-  group.add(outerWalkWest);
-
-  // Clear concrete threshold landing extending cleanly through the connecting doorway (X: -29.8..-26.8, Z: -26.65..-25.05)
+  // Clear concrete threshold landings at BOTH East (Boys->Girls) & West (Girls->High School) connecting doors
   const passApron = new THREE.Mesh(new THREE.BoxGeometry(3.0, 0.04, 1.62), M.concrete);
   passApron.position.set(-28.3, 0.02, -25.85);
   passApron.receiveShadow = true;
   group.add(passApron);
+
+  const westGateApron = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.04, 1.62), M.concrete);
+  westGateApron.position.set(-63.4, 0.02, -25.85);
+  westGateApron.receiveShadow = true;
+  group.add(westGateApron);
 
   // Crisp Mitered L-Shaped Red Artificial Turf Track (N-S along X = -53.2, turns East at Z = 10.6 toward Mosque stairs)
   const redTrackMat = new THREE.MeshStandardMaterial({
@@ -444,9 +442,9 @@ export function buildGirlsSchool(
     soil.position.set((startX + endX) / 2, 0.05, z - 0.45);
     group.add(soil);
   };
-  // East & West beds sit cleanly at Z = -26.42 (clear of both Copy-Shop walkway Z=-25.85 AND North facade Z=-27.5!)
+  // East & West beds sit cleanly at Z = -26.42 (West bed ends at X=-61.8 so NW gate approach at X=-64.7 is 100% open!)
   collectCurbRow(-37.2, -30.2, -26.42);
-  collectCurbRow(-63.8, -50.2, -26.42);
+  collectCurbRow(-61.8, -50.2, -26.42);
 
   const curbInst = new THREE.InstancedMesh(
     new THREE.BoxGeometry(0.8, 0.22, 0.22),
@@ -807,18 +805,9 @@ export function buildGirlsSchool(
   group.add(srvWin);
 
   // =========================================================================
-  // D. WEST BOUNDARY WALL, COVERED BENCH VERANDA & SHIRAZ DATE PALMS
-  //    (X: -65.0..-64.4, Z: -27.1..19.5 — exact match to Photos 963, 966, 967, 968!)
+  // D. WEST COVERED BENCH VERANDA (Shared brick dividing wall & NW connecting gate
+  //    at X = -64.7 are mounted in the shared Girls Elementary <-> High School portal group!)
   // =========================================================================
-  const westBoundary = new THREE.Mesh(new THREE.BoxGeometry(0.6, 3.4, 46.6), M.brick);
-  westBoundary.position.set(-64.7, 1.7, -3.8);
-  westBoundary.castShadow = true;
-  westBoundary.receiveShadow = true;
-  group.add(westBoundary);
-
-  const westCoping = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.12, 46.66), M.stoneCurb);
-  westCoping.position.set(-64.7, 3.46, -3.8);
-  group.add(westCoping);
 
   // Long West Covered Bench Veranda (X: -64.4..-61.0, Z: -23.4..12.2)
   const westVerandaRoof = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.22, 35.6), M.whiteMetal);
@@ -1226,18 +1215,10 @@ export function buildGirlsSchool(
   addCourtyardTree(-31.4, -26.46, 0.64, leafOrangeMat, 0, 0.44);
   addCourtyardTree(-36.4, -26.46, 0.68, leafGreenMat, 0, 0.44);
 
-  // Trees in North-West Purple-Curb Bed (clear of wall, LED column & mini goal!)
+  // Trees in North-West Purple-Curb Bed (clear of wall, LED column, mini goal & NW High School gate!)
   addCourtyardTree(-51.6, -26.46, 0.72, leafGreenMat, 0, 0.44);
   addCourtyardTree(-56.2, -26.46, 0.76, leafOrangeMat, 0, 0.44);
-  addCourtyardTree(-62.2, -26.46, 0.8, leafAutumnMat, 0.35, 0.44);
-
-  // Iconic Tall Shiraz Date Palms & Golden Autumn Plane Trees rising behind West Wall (X = -66.5 — Photos 967-969!)
-  addShirazDatePalm(-66.8, -14.0, 9.6);
-  addShirazDatePalm(-66.6, -2.5, 11.2);
-  addShirazDatePalm(-66.9, 9.5, 10.4);
-  addCourtyardTree(-66.4, -20.5, 1.38, leafAutumnMat, 0, 0);
-  addCourtyardTree(-66.4, 3.8, 1.45, leafAutumnMat, 0, 0);
-  addCourtyardTree(-66.4, 15.8, 1.32, leafAutumnMat, 0, 0);
+  addCourtyardTree(-60.4, -26.46, 0.78, leafAutumnMat, 0.25, 0.44);
 
   // =========================================================================
   // H. INSTANCED DRIFTED AUTUMN PLANE-TREE LEAVES (1 Draw Call! Photos 958 & 959)

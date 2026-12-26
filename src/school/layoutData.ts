@@ -9,7 +9,7 @@ import type { AABBCollider, StructuralBox, ViewpointConfig, WalkableZone } from 
  * coordinates (zero interpenetration, zero Z-fighting, nothing clipping into walls).
  */
 export const CAMPUS_BOUNDS = {
-  minX: -63.8,
+  minX: -100.8,
   maxX: 30.6,
   minZ: -44.2,
   maxZ: 25.1,
@@ -74,10 +74,17 @@ export const STRUCTURAL_BOXES: StructuralBox[] = [
   { id: 'girls_main_building', minX: -65.0, maxX: -27.4, minY: 0, maxY: 8.6, minZ: -33.5, maxZ: -27.1, category: 'building' },
   { id: 'girls_rockery', minX: -30.8, maxX: -27.4, minY: 0, maxY: 4.2, minZ: -22.0, maxZ: -16.2, category: 'prop' },
   { id: 'girls_east_service_room', minX: -30.4, maxX: -27.4, minY: 0, maxY: 3.4, minZ: 6.6, maxZ: 11.2, category: 'building' },
-  { id: 'girls_west_wall', minX: -65.0, maxX: -64.4, minY: 0, maxY: 3.4, minZ: -27.1, maxZ: 19.5, category: 'wall' },
+  { id: 'girls_west_wall_south', minX: -65.0, maxX: -64.4, minY: 0, maxY: 3.4, minZ: -25.25, maxZ: 19.5, category: 'wall' },
   { id: 'girls_south_annex', minX: -65.0, maxX: -42.0, minY: 0, maxY: 7.2, minZ: 19.5, maxZ: 25.6, category: 'building' },
   { id: 'girls_south_gate', minX: -42.0, maxX: -39.2, minY: 0, maxY: 3.4, minZ: 21.2, maxZ: 21.8, category: 'wall' },
   { id: 'girls_south_perimeter', minX: -39.2, maxX: -27.4, minY: 0, maxY: 3.2, minZ: 25.6, maxZ: 26.2, category: 'wall' },
+
+  // Girls' First-Cycle High School Campus (دبیرستان دوره اول دخترانه علوم پزشکی شیراز — West of X = -65.0, 0.000m overlap!)
+  { id: 'girls_hs_north_rear', minX: -102.0, maxX: -65.0, minY: 0, maxY: 8.6, minZ: -33.5, maxZ: -27.1, category: 'building' },
+  { id: 'girls_hs_main_building', minX: -102.0, maxX: -73.2, minY: 0, maxY: 8.6, minZ: -27.1, maxZ: -19.0, category: 'building' },
+  { id: 'girls_hs_west_wall', minX: -102.0, maxX: -101.4, minY: 0, maxY: 3.1, minZ: -19.0, maxZ: 21.0, category: 'wall' },
+  { id: 'girls_hs_south_building', minX: -83.0, maxX: -65.0, minY: 0, maxY: 7.3, minZ: 17.8, maxZ: 25.0, category: 'building' },
+  { id: 'girls_hs_south_wall', minX: -102.0, maxX: -83.0, minY: 0, maxY: 3.3, minZ: 21.0, maxZ: 21.6, category: 'wall' },
 ];
 
 /**
@@ -274,6 +281,72 @@ export const WALKABLE_ZONES: WalkableZone[] = [
     minZ: -25.1,
     maxZ: -23.0,
     heightAt: (x) => Math.max(0, Math.min(1.4, ((-37.8 - x) / 2.8) * 1.4)),
+  },
+
+  // 5b. Girls' First-Cycle High School Walkable Gate Step, 4 East Steps, Continuous L-Shaped Elevated Platform (Y=0.68m), 4 South Steps & Exterior Steel Staircase
+  {
+    id: 'girls_hs_gate_step',
+    minX: -68.2,
+    maxX: -62.2,
+    minZ: -27.1,
+    maxZ: -25.25,
+    heightAt: () => 0.15,
+  },
+  {
+    id: 'girls_hs_east_steps',
+    minX: -71.75,
+    maxX: -70.35,
+    minZ: -24.1,
+    maxZ: -21.35,
+    heightAt: (x) => Math.max(0, Math.min(0.68, ((-70.35 - x) / 1.4) * 0.68)),
+  },
+  {
+    id: 'girls_hs_elevated_alley',
+    minX: -73.2,
+    maxX: -71.75,
+    minZ: -26.15,
+    maxZ: -19.0,
+    heightAt: () => 0.68,
+  },
+  {
+    id: 'girls_hs_main_porch',
+    minX: -79.4,
+    maxX: -71.75,
+    minZ: -19.0,
+    maxZ: -17.05,
+    heightAt: () => 0.68,
+  },
+  {
+    id: 'girls_hs_main_steps',
+    minX: -79.4,
+    maxX: -72.0,
+    minZ: -17.05,
+    maxZ: -15.85,
+    heightAt: (_x, z) => Math.max(0, Math.min(0.68, ((-15.85 - z) / 1.2) * 0.68)),
+  },
+  {
+    id: 'girls_hs_west_corridor_ramp',
+    minX: -82.4,
+    maxX: -79.4,
+    minZ: -19.0,
+    maxZ: -17.65,
+    heightAt: (x) => Math.max(0, Math.min(0.68, ((x - -82.4) / 3.0) * 0.68)),
+  },
+  {
+    id: 'girls_hs_ext_stairs',
+    minX: -90.4,
+    maxX: -84.4,
+    minZ: 18.45,
+    maxZ: 20.15,
+    heightAt: (x) => Math.max(0, Math.min(3.2, ((x - -90.4) / 6.0) * 3.2)),
+  },
+  {
+    id: 'girls_hs_ext_landing',
+    minX: -84.4,
+    maxX: -83.0,
+    minZ: 18.45,
+    maxZ: 20.15,
+    heightAt: () => 3.2,
   },
 
   // 6. Basement Central Wing, Dual Lobby Descending Stairs, Symmetric Corridors & Sadra Conference Hall (Y = -1.40m)
@@ -608,7 +681,7 @@ export const CAMPUS_COLLIDERS: AABBCollider[] = [
   // Girls' Elementary School Buildings, Perimeter Walls, Planters, Fences, Columns & Aligned Sports Props
   { id: 'girls_main_building', minX: -65.0, maxX: -27.4, minZ: -33.5, maxZ: -27.1, minY: -0.35 },
   { id: 'girls_planter_ne', minX: -37.25, maxX: -30.15, minZ: -27.1, maxZ: -26.32 },
-  { id: 'girls_planter_nw', minX: -63.85, maxX: -50.15, minZ: -27.1, maxZ: -26.32 },
+  { id: 'girls_planter_nw', minX: -61.85, maxX: -50.15, minZ: -27.1, maxZ: -26.32 },
   { id: 'girls_north_bench_w', minX: -61.2, maxX: -59.6, minZ: -25.8, maxZ: -25.3 },
   { id: 'girls_north_bench_e', minX: -55.3, maxX: -53.7, minZ: -25.8, maxZ: -25.3 },
   { id: 'girls_rockery_fenced', minX: -31.12, maxX: -27.4, minZ: -22.22, maxZ: -15.98 },
@@ -624,7 +697,7 @@ export const CAMPUS_COLLIDERS: AABBCollider[] = [
   { id: 'girls_mosque_fountain', minX: -32.95, maxX: -30.55, minZ: 10.0, maxZ: 11.2 },
   { id: 'girls_mosque_bball_hoop', minX: -38.65, maxX: -38.05, minZ: 10.3, maxZ: 11.15 },
   { id: 'girls_mosque_west_benches', minX: -39.95, maxX: -39.2, minZ: 14.5, maxZ: 20.5 },
-  { id: 'girls_west_wall', minX: -65.0, maxX: -64.4, minZ: -27.1, maxZ: 19.5 },
+  { id: 'girls_west_wall_south', minX: -65.0, maxX: -64.4, minZ: -25.25, maxZ: 19.5 },
   { id: 'girls_west_veranda_benches', minX: -64.4, maxX: -62.5, minZ: -23.4, maxZ: 12.2 },
   { id: 'girls_west_col_0', minX: -61.36, maxX: -61.08, minZ: -22.74, maxZ: -22.46 },
   { id: 'girls_west_col_1', minX: -61.36, maxX: -61.08, minZ: -18.96, maxZ: -18.68 },
@@ -651,17 +724,52 @@ export const CAMPUS_COLLIDERS: AABBCollider[] = [
   { id: 'girls_west_bin_s', minX: -61.8, maxX: -61.2, minZ: 12.5, maxZ: 13.1 },
   { id: 'girls_fountain_bin', minX: -33.42, maxX: -32.94, minZ: 10.44, maxZ: 10.92 },
 
+  // Girls' First-Cycle High School (دبیرستان دوره اول دخترانه) Buildings, NE Vestibule, Planters, Dugouts, Sports & Exterior Stairs
+  { id: 'girls_hs_north_rear', minX: -102.0, maxX: -65.0, minZ: -33.5, maxZ: -27.1 },
+  { id: 'girls_hs_main_building', minX: -102.0, maxX: -73.2, minZ: -27.1, maxZ: -19.0 },
+  { id: 'girls_hs_west_wall', minX: -102.0, maxX: -101.4, minZ: -19.0, maxZ: 21.0 },
+  { id: 'girls_hs_south_building', minX: -83.0, maxX: -65.0, minZ: 17.8, maxZ: 25.0 },
+  { id: 'girls_hs_south_wall', minX: -102.0, maxX: -83.0, minZ: 21.0, maxZ: 21.6 },
+  { id: 'girls_hs_ne_north_planter', minX: -71.75, maxX: -68.9, minZ: -26.35, maxZ: -24.1 },
+  { id: 'girls_hs_fountain', minX: -66.95, maxX: -65.0, minZ: -24.75, maxZ: -22.15 },
+  { id: 'girls_hs_planter_east', minX: -71.75, maxX: -68.15, minZ: -21.35, maxZ: -16.65 },
+  { id: 'girls_hs_planter_west', minX: -82.4, maxX: -79.4, minZ: -17.65, maxZ: -15.85 },
+  { id: 'girls_hs_nw_garden', minX: -101.4, maxX: -82.4, minZ: -17.65, maxZ: -15.85 },
+  { id: 'girls_hs_nw_benches', minX: -87.7, maxX: -82.5, minZ: -15.8, maxZ: -15.05 },
+  { id: 'girls_hs_dugout_n', minX: -66.55, maxX: -65.0, minZ: -15.45, maxZ: -10.55 },
+  { id: 'girls_hs_futsal_e', minX: -66.25, maxX: -65.0, minZ: -10.35, maxZ: -7.65 },
+  { id: 'girls_hs_east_bin', minX: -65.8, maxX: -65.1, minZ: -7.55, maxZ: -6.95 },
+  { id: 'girls_hs_dugout_s', minX: -66.55, maxX: -65.0, minZ: -6.95, maxZ: -1.75 },
+  { id: 'girls_hs_east_veranda_benches', minX: -65.65, maxX: -65.0, minZ: -1.5, maxZ: 14.8 },
+  { id: 'girls_hs_east_col_0', minX: -67.3, maxX: -67.0, minZ: -1.35, maxZ: -1.05 },
+  { id: 'girls_hs_east_col_1', minX: -67.3, maxX: -67.0, minZ: 2.55, maxZ: 2.85 },
+  { id: 'girls_hs_east_col_2', minX: -67.3, maxX: -67.0, minZ: 6.45, maxZ: 6.75 },
+  { id: 'girls_hs_east_col_3', minX: -67.3, maxX: -67.0, minZ: 10.35, maxZ: 10.65 },
+  { id: 'girls_hs_east_col_4', minX: -67.3, maxX: -67.0, minZ: 14.25, maxZ: 14.55 },
+  { id: 'girls_hs_futsal_w', minX: -91.55, maxX: -90.45, minZ: -10.35, maxZ: -7.65 },
+  { id: 'girls_hs_bball_n', minX: -96.45, maxX: -95.95, minZ: -15.6, maxZ: -15.1 },
+  { id: 'girls_hs_bball_s', minX: -96.45, maxX: -95.95, minZ: 17.4, maxZ: 17.9 },
+  { id: 'girls_hs_vb_net', minX: -77.72, maxX: -77.28, minZ: -0.5, maxZ: 8.5 },
+  { id: 'girls_hs_ext_stair_rail_n', minX: -90.4, maxX: -83.0, minZ: 18.22, maxZ: 18.45 },
+  { id: 'girls_hs_ext_stair_fence_s', minX: -90.4, maxX: -83.0, minZ: 20.15, maxZ: 20.42 },
+  { id: 'girls_hs_stair_bench', minX: -85.95, maxX: -84.25, minZ: 17.75, maxZ: 18.3 },
+  { id: 'girls_hs_stair_bin', minX: -87.7, maxX: -87.0, minZ: 17.75, maxZ: 18.3 },
+  { id: 'girls_hs_sw_garden', minX: -101.4, maxX: -91.65, minZ: 18.25, maxZ: 21.0 },
+
   // 50-Project Exhibition Booth Rows & Overhead School Archway Pillars
   ...EXHIBITION_ROW_COLLIDERS,
 ];
 
 /**
- * 17 carefully framed, unobstructed viewpoints (Boys' & Girls' Exhibitions + Campus + Interior + Avicenna + Basement Central + Sadra Hall).
+ * 20 carefully framed, unobstructed viewpoints (Boys', Girls' Elementary & Girls' First-Cycle High School + Interior + Avicenna + Basement + Sadra Hall).
  */
 export const VIEWPOINTS: ViewpointConfig[] = [
   { id: 'center', label: 'حیاط مرکزی و نمایشگاه', pos: [-3.0, 17.5], yaw: 0.0, pitch: 0.04 },
   { id: 'boys_expo', label: 'غرفه‌های دبیرستان پسرانه', pos: [-3.0, -3.2], yaw: 0.0, pitch: 0.03 },
-  { id: 'girls_expo', label: 'غرفه‌های مدرسه دخترانه', pos: [-42.4, -4.5], yaw: 0.0, pitch: 0.03 },
+  { id: 'girls_expo', label: 'غرفه‌های دبستان دخترانه', pos: [-42.4, 2.5], yaw: 0.0, pitch: 0.03 },
+  { id: 'girls_hs_expo', label: 'غرفه‌های دبیرستان دخترانه', pos: [-77.3, -8.4], yaw: 0.0, pitch: 0.04 },
+  { id: 'girls_hs_yard', label: 'حیاط دبیرستان دخترانه', pos: [-88.8, 12.2], yaw: -0.42, pitch: 0.05 },
+  { id: 'girls_hs_passage', label: 'ورودی دبیرستان دخترانه', pos: [-62.4, -26.16], yaw: Math.PI / 2, pitch: 0.04 },
   { id: 'lobby', label: 'سالن ورودی (داخل)', pos: [-1.5, -21.2], yaw: 0.0, pitch: -0.02 },
   { id: 'avicenna', label: 'دم در سالن ابن سینا', pos: [-0.8, -35.6], yaw: -Math.PI / 2 + 0.05, pitch: 0.0 },
   { id: 'avicenna_inside', label: 'داخل سالن ابن سینا', pos: [4.6, -35.6], yaw: -Math.PI / 2, pitch: -0.04 },

@@ -237,9 +237,8 @@ export function isPointClear(
 }
 
 /**
- * Determines whether the Girls' School campus & its 21 exhibition booths should be rendered.
- * Culled completely while in Boys' Yard (x > -20.5) or indoors to keep GPU load minimal,
- * and smoothly activated BEFORE reaching the connecting passage door or in aerial overview!
+ * Determines whether the Girls' Elementary School campus & its 10 exhibition booths should be rendered.
+ * Culled completely while in Boys' Yard (x > -20.5), deep inside Girls' High School (x < -72.0), or indoors!
  */
 export function shouldRenderGirlsCampus(
   mode: 'walk' | 'aerial',
@@ -249,9 +248,26 @@ export function shouldRenderGirlsCampus(
 ): boolean {
   if (mode === 'aerial') return true;
   if (zone !== 'outside') return false;
+  if (x < -72.0) return false;
   if (x <= -26.8) return true;
   // Activate smoothly as player approaches the back connecting door (X=-27.1, Z=-25.85)
   return x <= -20.5 && z <= -18.5;
+}
+
+/**
+ * Determines whether the Girls' First-Cycle High School campus & its 11 secondary booths should be rendered.
+ * Culled completely in Boys' Yard, indoors, and East side of Girls' Elementary; activates smoothly
+ * when approaching the NW connecting gate (X=-64.7, Z=-25.85) or in aerial overview!
+ */
+export function shouldRenderGirlsHighSchool(
+  mode: 'walk' | 'aerial',
+  zone: ActiveZone,
+  x: number,
+  _z: number
+): boolean {
+  if (mode === 'aerial') return true;
+  if (zone !== 'outside') return false;
+  return x <= -56.5;
 }
 
 /**
@@ -314,6 +330,7 @@ export interface PortalVisibilityInput {
   mainDoorAngle: number;
   avDoorAngle: number;
   passDoorAngle: number;
+  girlsHsGateAngle?: number;
   basementSlideProgress: number;
   sadraDoorAngle: number;
 }
@@ -322,6 +339,7 @@ export interface PortalVisibilityResult {
   zone: ActiveZone;
   showBoysExterior: boolean;
   showGirlsExterior: boolean;
+  showGirlsHsExterior: boolean;
   showSharedCampus: boolean;
   showMainBuildings: boolean;
   showInteriorShells: boolean;
@@ -337,6 +355,8 @@ export interface PortalVisibilityResult {
   showEntranceExteriorOccluder: boolean;
   showAvicennaDoorPortal: boolean;
   showPassageOccluder: boolean;
+  showGirlsHsGatePortal: boolean;
+  showGirlsHsGateOccluder: boolean;
   showBasementSlidingPortal: boolean;
   showBasementInteriorOccluder: boolean;
   showBasementExteriorOccluder: boolean;
@@ -359,6 +379,7 @@ export function evaluatePortalVisibility(input: PortalVisibilityInput): PortalVi
     mainDoorAngle,
     avDoorAngle,
     passDoorAngle,
+    girlsHsGateAngle = 0,
     basementSlideProgress,
     sadraDoorAngle,
   } = input;
@@ -366,6 +387,7 @@ export function evaluatePortalVisibility(input: PortalVisibilityInput): PortalVi
   const mainDoorOpen = Math.abs(mainDoorAngle) > 0.025;
   const avDoorOpen = Math.abs(avDoorAngle) > 0.025;
   const passDoorOpen = Math.abs(passDoorAngle) > 0.025;
+  const girlsHsGateOpen = Math.abs(girlsHsGateAngle) > 0.025;
   const basementDoorOpen = basementSlideProgress > 0.025;
   const sadraDoorOpen = Math.abs(sadraDoorAngle) > 0.025;
 
@@ -374,6 +396,7 @@ export function evaluatePortalVisibility(input: PortalVisibilityInput): PortalVi
       zone: 'outside',
       showBoysExterior: true,
       showGirlsExterior: true,
+      showGirlsHsExterior: true,
       showSharedCampus: true,
       showMainBuildings: true,
       showInteriorShells: true,
@@ -388,6 +411,8 @@ export function evaluatePortalVisibility(input: PortalVisibilityInput): PortalVi
       showEntranceExteriorOccluder: false,
       showAvicennaDoorPortal: false,
       showPassageOccluder: false,
+      showGirlsHsGatePortal: true,
+      showGirlsHsGateOccluder: false,
       showBasementSlidingPortal: true,
       showBasementInteriorOccluder: true,
       showBasementExteriorOccluder: false,
@@ -403,6 +428,7 @@ export function evaluatePortalVisibility(input: PortalVisibilityInput): PortalVi
       zone,
       showBoysExterior: false,
       showGirlsExterior: false,
+      showGirlsHsExterior: false,
       showSharedCampus: false,
       showMainBuildings: false,
       showInteriorShells: false,
@@ -417,21 +443,24 @@ export function evaluatePortalVisibility(input: PortalVisibilityInput): PortalVi
       showEntranceExteriorOccluder: false,
       showAvicennaDoorPortal: false,
       showPassageOccluder: false,
+      showGirlsHsGatePortal: false,
+      showGirlsHsGateOccluder: false,
       showBasementSlidingPortal: showBasement,
       showBasementInteriorOccluder: false,
       showBasementExteriorOccluder: showBasement,
-      showSadraDoorPortal: true, // Always visible inside Sadra Hall!
+      showSadraDoorPortal: true,
     };
   }
 
   if (zone === 'basement') {
     const showSadra = (x < -11.5 && z < -33.2) || sadraDoorOpen;
     const showLobby = (z < -34.2 && y > -1.38) || (x > -6.5 && x < 3.5 && z < -34.8);
-    const showBasementExtStairs = true; // Lightweight (~20 meshes) so glass door NEVER looks into void!
+    const showBasementExtStairs = true;
     return {
       zone,
       showBoysExterior: false,
       showGirlsExterior: false,
+      showGirlsHsExterior: false,
       showSharedCampus: false,
       showMainBuildings: false,
       showInteriorShells: false,
@@ -446,10 +475,12 @@ export function evaluatePortalVisibility(input: PortalVisibilityInput): PortalVi
       showEntranceExteriorOccluder: showLobby,
       showAvicennaDoorPortal: showLobby,
       showPassageOccluder: false,
-      showBasementSlidingPortal: true, // Always visible inside Basement!
+      showGirlsHsGatePortal: false,
+      showGirlsHsGateOccluder: false,
+      showBasementSlidingPortal: true,
       showBasementInteriorOccluder: false,
       showBasementExteriorOccluder: !basementDoorOpen && x > -5.5,
-      showSadraDoorPortal: true, // Always visible inside Basement!
+      showSadraDoorPortal: true,
     };
   }
 
@@ -459,6 +490,7 @@ export function evaluatePortalVisibility(input: PortalVisibilityInput): PortalVi
       zone,
       showBoysExterior: false,
       showGirlsExterior: false,
+      showGirlsHsExterior: false,
       showSharedCampus: false,
       showMainBuildings: false,
       showInteriorShells: false,
@@ -471,8 +503,10 @@ export function evaluatePortalVisibility(input: PortalVisibilityInput): PortalVi
       showMainEntrancePortal: showLobby,
       showEntranceInteriorOccluder: false,
       showEntranceExteriorOccluder: showLobby,
-      showAvicennaDoorPortal: true, // Always visible inside Avicenna Hall!
+      showAvicennaDoorPortal: true,
       showPassageOccluder: false,
+      showGirlsHsGatePortal: false,
+      showGirlsHsGateOccluder: false,
       showBasementSlidingPortal: false,
       showBasementInteriorOccluder: false,
       showBasementExteriorOccluder: false,
@@ -483,11 +517,12 @@ export function evaluatePortalVisibility(input: PortalVisibilityInput): PortalVi
   if (zone === 'lobby') {
     const showMainBuildings = z > -27.2 || mainDoorOpen;
     const showAvicenna = (x > -2.2 && z < -30.5) || avDoorOpen;
-    const showBasement = true; // Open dual lobby descending stairs -> checkered mid-landing visible from Lobby!
+    const showBasement = true;
     return {
       zone,
       showBoysExterior: false,
       showGirlsExterior: false,
+      showGirlsHsExterior: false,
       showSharedCampus: false,
       showMainBuildings,
       showInteriorShells: false,
@@ -497,11 +532,13 @@ export function evaluatePortalVisibility(input: PortalVisibilityInput): PortalVi
       showBasement,
       showBasementExtStairs: false,
       showSadra: false,
-      showMainEntrancePortal: true, // Always visible inside Lobby!
+      showMainEntrancePortal: true,
       showEntranceInteriorOccluder: false,
       showEntranceExteriorOccluder: !showMainBuildings && !mainDoorOpen,
-      showAvicennaDoorPortal: true, // Always visible inside Lobby!
+      showAvicennaDoorPortal: true,
       showPassageOccluder: false,
+      showGirlsHsGatePortal: false,
+      showGirlsHsGateOccluder: false,
       showBasementSlidingPortal: false,
       showBasementInteriorOccluder: false,
       showBasementExteriorOccluder: false,
@@ -511,7 +548,9 @@ export function evaluatePortalVisibility(input: PortalVisibilityInput): PortalVi
 
   // Outdoors ('outside')
   const showBoysExterior = shouldRenderBoysCampus(mode, zone, x, z) || passDoorOpen;
-  const showGirlsExterior = shouldRenderGirlsCampus(mode, zone, x, z) || passDoorOpen;
+  const showGirlsExterior =
+    shouldRenderGirlsCampus(mode, zone, x, z) || passDoorOpen || girlsHsGateOpen;
+  const showGirlsHsExterior = shouldRenderGirlsHighSchool(mode, zone, x, z) || girlsHsGateOpen;
   const showLobby = (showBoysExterior && z < -10.0 && x > -9.5 && x < 6.5) || mainDoorOpen;
   const showBasement =
     (showBoysExterior && x > -17.5 && x < -8.0 && z > -28.5 && z < -21.5) || basementDoorOpen;
@@ -520,7 +559,8 @@ export function evaluatePortalVisibility(input: PortalVisibilityInput): PortalVi
     zone: 'outside',
     showBoysExterior,
     showGirlsExterior,
-    showSharedCampus: true,
+    showGirlsHsExterior,
+    showSharedCampus: showBoysExterior || showGirlsExterior,
     showMainBuildings: showBoysExterior,
     showInteriorShells: showBoysExterior,
     showSky: true,
@@ -529,12 +569,14 @@ export function evaluatePortalVisibility(input: PortalVisibilityInput): PortalVi
     showBasement,
     showBasementExtStairs: showBoysExterior,
     showSadra: false,
-    showMainEntrancePortal: showBoysExterior, // Always visible from anywhere in Boys' Yard!
+    showMainEntrancePortal: showBoysExterior,
     showEntranceInteriorOccluder: showBoysExterior && !showLobby && !mainDoorOpen,
     showEntranceExteriorOccluder: false,
     showAvicennaDoorPortal: false,
     showPassageOccluder: (!showBoysExterior || !showGirlsExterior) && !passDoorOpen,
-    showBasementSlidingPortal: showBoysExterior, // Always visible from anywhere in Boys' Yard — NEVER vanishes!
+    showGirlsHsGatePortal: showGirlsExterior || showGirlsHsExterior,
+    showGirlsHsGateOccluder: (!showGirlsExterior || !showGirlsHsExterior) && !girlsHsGateOpen,
+    showBasementSlidingPortal: showBoysExterior,
     showBasementInteriorOccluder: showBoysExterior && !showBasement && !basementDoorOpen,
     showBasementExteriorOccluder: false,
     showSadraDoorPortal: false,

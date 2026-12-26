@@ -732,9 +732,9 @@ export function buildMosqueAndWest(
   eastAptGroup.add(roofTurqScreen);
   group.add(eastAptGroup);
 
-  // 3. Distant Shiraz Residential Silhouettes & Background Construction Cranes (safely outside Girls' Yard!)
+  // 3. Distant Shiraz Residential Silhouettes & Background Construction Cranes (safely outside Girls' High School West wall X=-102!)
   const bgWestApt = new THREE.Mesh(new THREE.BoxGeometry(14, 14.5, 22), distantWarm);
-  bgWestApt.position.set(-92, 7.25, 2);
+  bgWestApt.position.set(-126, 7.25, 2);
   group.add(bgWestApt);
 
   const bgSouthApt = new THREE.Mesh(new THREE.BoxGeometry(24, 12, 12), distantWarm);
@@ -745,11 +745,11 @@ export function buildMosqueAndWest(
   bgGirlsSouthApt.position.set(-56, 6.75, 56);
   group.add(bgGirlsSouthApt);
 
-  // Iconic Shiraz Horizon Tower Crane Silhouettes seen behind Girls' South Annex in Photos 964, 965, 968-970
+  // Iconic Shiraz Horizon Tower Crane Silhouettes seen behind Girls' South Annex & High School SW corner
   const craneMat = new THREE.MeshStandardMaterial({ color: 0xc29842, roughness: 0.65, metalness: 0.35 });
   [
-    [-58, 48, 28, 0.45],
-    [-42, 52, 24, -0.35],
+    [-118, 30, 28, 0.45],
+    [-42, 56, 24, -0.35],
   ].forEach(([cx, cz, ch, rot]) => {
     const cg = new THREE.Group();
     cg.position.set(cx, 0, cz);
@@ -763,8 +763,8 @@ export function buildMosqueAndWest(
     group.add(cg);
   });
 
-  // 4. Sculpted Shiraz Zagros Mountain Horizon Silhouette (Single Draw Call!)
-  const mtRadius = 178;
+  // 4. Sculpted Shiraz Zagros Mountain Horizon Silhouette (Single Draw Call centered across all 3 campuses!)
+  const mtRadius = 210;
   const mtGeo = new THREE.CylinderGeometry(mtRadius, mtRadius, 36, 72, 1, true);
   const mtPos = mtGeo.attributes.position;
   for (let i = 0; i < mtPos.count; i++) {
@@ -796,7 +796,7 @@ export function buildMosqueAndWest(
       depthWrite: false,
     })
   );
-  mountainRing.position.y = 0;
+  mountainRing.position.set(-32, 0, 0);
   group.add(mountainRing);
 
   const seatHitboxMesh = buildSeatHitboxMesh(seats, 'mosque_bench_seat_hitboxes');

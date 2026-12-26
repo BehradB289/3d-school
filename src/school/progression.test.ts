@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { BOYS_EXHIBITION_BOOTHS, GIRLS_EXHIBITION_BOOTHS } from './exhibitionProjects';
+import {
+  BOYS_EXHIBITION_BOOTHS,
+  GIRLS_EXHIBITION_BOOTHS,
+  GIRLS_HS_EXHIBITION_BOOTHS,
+} from './exhibitionProjects';
 import { isNightHour, isNightLightingMode } from './iranTimeLighting';
 import { CAMPUS_COLLIDERS, STRUCTURAL_BOXES } from './layoutData';
 import { FIREWORKS_PEDESTAL_POS } from './legendSurprises';
@@ -454,7 +458,11 @@ test('isNightHour and isNightLightingMode restrict fireworks strictly to nightti
 });
 
 test('all 50 exhibition booths have unique IDs and re-visiting any booth after spending at buffet awards 0 points', () => {
-  const allIds = [...BOYS_EXHIBITION_BOOTHS, ...GIRLS_EXHIBITION_BOOTHS].map((b) => b.project.id);
+  const allIds = [
+    ...BOYS_EXHIBITION_BOOTHS,
+    ...GIRLS_EXHIBITION_BOOTHS,
+    ...GIRLS_HS_EXHIBITION_BOOTHS,
+  ].map((b) => b.project.id);
   assert.equal(allIds.length, TOTAL_EXHIBITION_BOOTHS);
   assert.equal(new Set(allIds).size, TOTAL_EXHIBITION_BOOTHS);
 

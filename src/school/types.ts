@@ -7,6 +7,9 @@ export type ViewpointId =
   | 'girls_yard'
   | 'girls_expo'
   | 'girls_passage'
+  | 'girls_hs_yard'
+  | 'girls_hs_expo'
+  | 'girls_hs_passage'
   | 'buffet'
   | 'tech'
   | 'highschool'
@@ -152,6 +155,7 @@ export type StoryChapterId =
   | 'boys_kids_tour'
   | 'boys_sec_tour'
   | 'girls_school_tour'
+  | 'girls_hs_tour'
   | 'enter_avicenna'
   | 'sit_and_portal';
 

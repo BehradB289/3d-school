@@ -5,6 +5,7 @@ import {
   BOYS_EXHIBITION_BOOTHS,
   EXHIBITION_ARCHWAYS,
   GIRLS_EXHIBITION_BOOTHS,
+  GIRLS_HS_EXHIBITION_BOOTHS,
   SCHOOL_DIVISION_META,
 } from '../exhibitionProjects';
 import type { ExhibitionArchwayConfig, ExhibitionBoothPlacement } from '../types';
@@ -12,8 +13,10 @@ import type { ExhibitionArchwayConfig, ExhibitionBoothPlacement } from '../types
 export interface ExhibitionBuildResult {
   boysGroup: THREE.Group;
   girlsGroup: THREE.Group;
+  girlsHsGroup: THREE.Group;
   boysHitboxMesh: THREE.InstancedMesh;
   girlsHitboxMesh: THREE.InstancedMesh;
+  girlsHsHitboxMesh: THREE.InstancedMesh;
   screenMaterials: THREE.MeshStandardMaterial[];
   textures: THREE.Texture[];
 }
@@ -932,6 +935,7 @@ function buildCampusBoothSection(
 export function buildExhibitionBooths(
   boysParent: THREE.Object3D,
   girlsParent: THREE.Object3D,
+  girlsHsParent: THREE.Object3D,
   maxAnisotropy: number
 ): ExhibitionBuildResult {
   const textures: THREE.Texture[] = [];
@@ -983,7 +987,8 @@ export function buildExhibitionBooths(
   };
 
   const boysArchways = EXHIBITION_ARCHWAYS.filter((a) => a.division.startsWith('boys'));
-  const girlsArchways = EXHIBITION_ARCHWAYS.filter((a) => a.division.startsWith('girls'));
+  const girlsArchways = EXHIBITION_ARCHWAYS.filter((a) => a.division === 'girls-kids');
+  const girlsHsArchways = EXHIBITION_ARCHWAYS.filter((a) => a.division === 'girls-secondary');
 
   const boysBuilt = buildCampusBoothSection(
     'boys_exhibition_booths',
@@ -1007,11 +1012,24 @@ export function buildExhibitionBooths(
   );
   girlsParent.add(girlsBuilt.group);
 
+  const girlsHsBuilt = buildCampusBoothSection(
+    'girls_hs_exhibition_booths',
+    GIRLS_HS_EXHIBITION_BOOTHS,
+    girlsHsArchways,
+    sharedMats,
+    maxAnisotropy,
+    textures,
+    screenMaterials
+  );
+  girlsHsParent.add(girlsHsBuilt.group);
+
   return {
     boysGroup: boysBuilt.group,
     girlsGroup: girlsBuilt.group,
+    girlsHsGroup: girlsHsBuilt.group,
     boysHitboxMesh: boysBuilt.hitboxMesh,
     girlsHitboxMesh: girlsBuilt.hitboxMesh,
+    girlsHsHitboxMesh: girlsHsBuilt.hitboxMesh,
     screenMaterials,
     textures,
   };

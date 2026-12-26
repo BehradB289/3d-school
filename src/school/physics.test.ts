@@ -7,6 +7,7 @@ import {
   EXHIBITION_ARCHWAYS,
   EXHIBITION_BOOTHS,
   GIRLS_EXHIBITION_BOOTHS,
+  GIRLS_HS_EXHIBITION_BOOTHS,
   VETREN_2D_URL,
   VETREN_3D_WORLD_URL,
 } from './exhibitionProjects';
@@ -27,6 +28,7 @@ import {
   resolvePlayerPosition,
   shouldRenderBoysCampus,
   shouldRenderGirlsCampus,
+  shouldRenderGirlsHighSchool,
 } from './physics';
 import {
   evaluateStoryProgress,
@@ -44,8 +46,8 @@ test('zero structural buildings, walls, or kiosks interpenetrate each other acro
   );
 });
 
-test('all 17 viewpoints spawn within bounds and outside every solid collider at their spawn elevation', () => {
-  assert.equal(VIEWPOINTS.length, 17);
+test('all 20 viewpoints spawn within bounds and outside every solid collider at their spawn elevation', () => {
+  assert.equal(VIEWPOINTS.length, 20);
   for (const vp of VIEWPOINTS) {
     const [x, z] = vp.pos;
     const y = vp.spawnY ?? 0;
@@ -57,6 +59,8 @@ test('all 17 viewpoints spawn within bounds and outside every solid collider at 
   }
   const passageVp = VIEWPOINTS.find((v) => v.id === 'girls_passage');
   assert.equal(passageVp?.label, 'ورودی مدرسه دخترانه');
+  const hsPassageVp = VIEWPOINTS.find((v) => v.id === 'girls_hs_passage');
+  assert.ok(hsPassageVp, 'Girls High School passage viewpoint must exist');
 });
 
 test('getActiveZone strictly isolates indoor Lobby/Avicenna from outdoor NW corridor & Girls School', () => {
@@ -131,6 +135,111 @@ test('player smoothly climbs Girls School purple-railed West staircase up to 1.4
   }
   assert.ok(x > -45.0, `Expected player on Girls School main stage top, ended at x=${x}`);
   assert.equal(y, 1.4);
+});
+
+test('player walks seamlessly from Girls Elementary flush NW gate through NE vestibule, 4 East steps, elevated Y=0.68m L-shaped porch & BOTH alleys into Girls High School', () => {
+  // 1. Walk straight West from Girls' Elementary NW gate apron (-62.4, -26.16) through flush-to-North-wall white gate onto Y=0.15m raised turf threshold
+  let x = -62.4;
+  let z = -26.16;
+  let y = getGroundHeight(x, z);
+  assert.equal(y, 0.15, 'Gate turf apron should sit flush at Y=0.15m');
+  for (let i = 0; i < 22; i++) {
+    const res = resolvePlayerPosition(x, z, x - 0.24, z, y);
+    x = res.x;
+    z = res.z;
+    y = res.groundY;
+    assert.equal(getActiveZone(x, z, y), 'outside', `Must stay outside through Girls HS gate at x=${x}`);
+  }
+  assert.ok(x < -67.2, `Expected player inside NE turf vestibule, stopped at x=${x}`);
+
+  // 2. Step South off the Y=0.15m threshold down to lower NE vestibule floor (Y=0) at X=-67.55, Z=-22.75
+  x = -67.55;
+  z = -26.0;
+  y = 0.15;
+  for (let i = 0; i < 16; i++) {
+    const res = resolvePlayerPosition(x, z, x, z + 0.22, y);
+    x = res.x;
+    z = res.z;
+    y = res.groundY;
+  }
+  assert.ok(z > -23.0, `Expected player aligned with 4 East steps, got z=${z}`);
+  assert.equal(y, 0, 'Lower NE vestibule floor must be Y=0');
+
+  // 3. Climb the 4 sandwiched East green-turf steps (X: -70.35 -> -71.75) onto the Y=0.68m elevated East door landing!
+  for (let i = 0; i < 24; i++) {
+    const res = resolvePlayerPosition(x, z, x - 0.22, z, y);
+    x = res.x;
+    z = res.z;
+    y = res.groundY;
+  }
+  assert.ok(x < -72.0, `Expected player on elevated East door landing, stopped at x=${x}`);
+  assert.equal(y, 0.68, `Expected elevated L-shaped platform height Y=0.68m, got ${y}`);
+
+  // 4. Walk South along continuous Y=0.68m elevated ivy-palm corridor -> turn West onto Grand Main Entrance Porch -> descend 4 South steps to courtyard Y=0!
+  for (let i = 0; i < 24; i++) {
+    const res = resolvePlayerPosition(x, z, x, z + 0.22, y);
+    x = res.x;
+    z = res.z;
+    y = res.groundY;
+  }
+  assert.ok(z > -18.4 && z < -17.1, `Expected player on elevated Grand Entrance porch, got z=${z}`);
+  assert.equal(y, 0.68, 'Continuous L-shaped Grand Entrance porch must remain Y=0.68m');
+  for (let i = 0; i < 16; i++) {
+    const res = resolvePlayerPosition(x, z, x - 0.22, z, y);
+    x = res.x;
+    z = res.z;
+    y = res.groundY;
+  }
+  assert.ok(x < -75.0, `Expected player centered in front of Grand Entrance doors, got x=${x}`);
+  assert.equal(y, 0.68);
+  for (let i = 0; i < 15; i++) {
+    const res = resolvePlayerPosition(x, z, x, z + 0.22, y);
+    x = res.x;
+    z = res.z;
+    y = res.groundY;
+  }
+  assert.ok(z > -15.7, `Expected player descended 4 South steps into courtyard, got z=${z}`);
+  assert.equal(y, 0, 'Courtyard floor after descending South steps must be Y=0');
+
+  // 5. Walk straight West off the Main Entrance Porch (-76.3, -18.32) down the sloped green-turf ramp behind the West palm planter & NW garden corridor!
+  let wx = -78.5;
+  let wz = -18.32;
+  let wy = getGroundHeight(wx, wz);
+  assert.equal(wy, 0.68, 'West edge of Main Entrance porch must sit at Y=0.68m');
+  for (let i = 0; i < 60; i++) {
+    const res = resolvePlayerPosition(wx, wz, wx - 0.28, wz, wy);
+    wx = res.x;
+    wz = res.z;
+    wy = res.groundY;
+  }
+  assert.ok(wx < -94.0, `Expected player to walk unobstructed all the way down West green-turf corridor behind NW garden, stopped at x=${wx}`);
+  assert.equal(wy, 0, 'NW green-turf corridor after ramp must reach courtyard Y=0');
+
+  // 6. Verify BOTH green-turf alleys + West corridor are walkable while planters, mulberry, fountain & directly-opposite futsal goals stay solid!
+  assert.equal(isPointClear(-72.45, -20.0), true, 'West elevated ivy-palm turf alley (Photo 5024) must be walkable');
+  assert.equal(isPointClear(-67.55, -20.0), true, 'East fountain-chiller turf alley (1.20m wide) must be walkable');
+  assert.equal(isPointClear(-80.9, -18.32), true, 'West green-turf walkway corridor behind West palm planter (Photo 5025) must be walkable');
+  assert.equal(isPointClear(-80.9, -16.75), false, 'Shifted West 1-palm travertine planter must be solid');
+  assert.equal(isPointClear(-70.3, -25.2), false, 'North 1-palm travertine planter must be solid');
+  assert.equal(isPointClear(-68.42, -25.15), true, 'Removed NE vestibule mulberry leaves entry walkway completely unobstructed');
+  assert.equal(isPointClear(-69.95, -19.15), false, 'East 2-palm travertine planter must be solid');
+  assert.equal(isPointClear(-66.0, -23.45), false, 'U-shaped 5-tap travertine drinking fountain & chiller must be solid');
+  assert.equal(isPointClear(-91.0, -9.0), false, 'West red futsal goal aligned at Z=-9.0 must be solid');
+  assert.equal(isPointClear(-65.5, -9.0), false, 'East red futsal goal opposite at Z=-9.0 must be solid');
+  assert.equal(isPointClear(-91.0, -13.2), true, 'Old misaligned West goal position (-91, -13.2) must now be open');
+  assert.equal(isPointClear(-77.5, 4.0), false, 'North-South volleyball net must be solid');
+
+  // 7. Climb iconic South-Center black-and-white exterior steel staircase (West -> East) up to 2nd-floor landing Y=3.20m
+  let sx = -90.8;
+  const sz = 19.3;
+  let sy = 0;
+  for (let i = 0; i < 36; i++) {
+    const res = resolvePlayerPosition(sx, sz, sx + 0.22, sz, sy);
+    sx = res.x;
+    sy = res.groundY;
+  }
+  assert.ok(sx > -84.4, `Expected player on Girls HS exterior stair top landing, stopped at x=${sx}`);
+  assert.equal(sy, 3.2, `Expected Girls HS 2nd-floor stair landing Y=3.2m, got ${sy}`);
 });
 
 test('player cannot teleport up sheer vertical stage face from ground level', () => {
@@ -272,11 +381,13 @@ test('all 50 exhibition projects are placed by school division with zero overlap
   const counts = { 'boys-secondary': 0, 'boys-kids': 0, 'girls-secondary': 0, 'girls-kids': 0 };
   for (const b of EXHIBITION_BOOTHS) {
     counts[b.project.schoolDivision]++;
-    // Boys divisions must reside in Boys' campus (X > -27); Girls divisions in Girls' campus (X < -28)
+    // Boys divisions -> Boys' campus (X > -27); Girls Kids -> Girls' Elementary (-65 < X < -28); Girls Secondary -> Girls' High School (X < -65)
     if (b.project.schoolDivision.startsWith('boys')) {
       assert.ok(b.x > -27, `Boys booth ${b.project.id} placed outside Boys yard at x=${b.x}`);
+    } else if (b.project.schoolDivision === 'girls-kids') {
+      assert.ok(b.x < -28 && b.x > -65, `Girls kids booth ${b.project.id} placed outside Girls Elementary at x=${b.x}`);
     } else {
-      assert.ok(b.x < -28, `Girls booth ${b.project.id} placed outside Girls yard at x=${b.x}`);
+      assert.ok(b.x < -65, `Girls secondary booth ${b.project.id} placed outside Girls High School at x=${b.x}`);
     }
     // Booth center must be blocked by its solid exhibition row collider
     assert.equal(
@@ -328,38 +439,53 @@ test('all 50 exhibition projects are placed by school division with zero overlap
     }
   }
 
-  // Central Boys & Girls exhibition promenades must stay completely clear for walking
+  // Central Boys, Girls Elementary & Girls High School exhibition promenades must stay completely clear for walking
   assert.equal(isPointClear(-3.0, -5.0), true, 'Boys secondary U-plaza center must be walkable');
   assert.equal(isPointClear(-6.65, 8.4), true, 'Boys kids West gallery aisle must be walkable');
   assert.equal(isPointClear(0.65, 8.4), true, 'Boys kids East gallery aisle must be walkable');
-  assert.equal(isPointClear(-42.4, -10.0), true, 'Girls secondary exhibition aisle must be walkable');
   assert.equal(isPointClear(-42.4, 2.5), true, 'Girls kids exhibition aisle must be walkable');
+  assert.equal(isPointClear(-77.3, -8.4), true, 'Girls High School secondary exhibition central vista must be walkable');
+  assert.equal(isPointClear(-77.3, 11.4), true, 'Girls High School South exhibition promenade must be walkable');
 });
 
-test('Girls campus and its 21 booths stay culled in Boys yard and activate near passage or aerial', () => {
+test('Girls Elementary (10 booths) and Girls High School (11 booths) cull cleanly across all 3 campuses', () => {
   assert.equal(BOYS_EXHIBITION_BOOTHS.length, 29);
-  assert.equal(GIRLS_EXHIBITION_BOOTHS.length, 21);
+  assert.equal(GIRLS_EXHIBITION_BOOTHS.length, 10);
+  assert.equal(GIRLS_HS_EXHIBITION_BOOTHS.length, 11);
   assert.equal(VETREN_3D_WORLD_URL, 'https://behradb289.github.io/3d-v');
 
   const boysKidsArch = EXHIBITION_ARCHWAYS.find((a) => a.id === 'boys_kids');
   const boysSecArch = EXHIBITION_ARCHWAYS.find((a) => a.id === 'boys_sec');
-  assert.ok(boysKidsArch && boysSecArch, 'Both Boys archways must exist');
+  const girlsSecArch = EXHIBITION_ARCHWAYS.find((a) => a.id === 'girls_sec');
+  assert.ok(boysKidsArch && boysSecArch && girlsSecArch, 'All pavilion archways must exist');
   assert.ok(boysKidsArch.z > 13.5, `Expected Boys Kids archway at South plaza entrance, got Z=${boysKidsArch.z}`);
   assert.ok(Math.abs(boysSecArch.z - 1.4) < 0.2, `Expected Boys Secondary archway at Z=1.4, got Z=${boysSecArch.z}`);
+  assert.ok(girlsSecArch.xLeft < -65 && girlsSecArch.xRight < -65, 'Girls Secondary archway must sit inside Girls High School');
 
-  // Girls campus hidden in Boys Yard and indoors
+  // Girls Elementary hidden in Boys Yard, deep inside Girls High School, and indoors
   assert.equal(shouldRenderGirlsCampus('walk', 'outside', -1.5, 7.5), false);
   assert.equal(shouldRenderGirlsCampus('walk', 'outside', 12.0, -5.0), false);
+  assert.equal(shouldRenderGirlsCampus('walk', 'outside', -85.0, 0.0), false);
   assert.equal(shouldRenderGirlsCampus('walk', 'lobby', -1.5, -25.0), false);
   assert.equal(shouldRenderGirlsCampus('walk', 'avicenna', 14.0, -35.6), false);
 
-  // Girls campus activates smoothly approaching connecting passage & inside Girls Yard & aerial
+  // Girls Elementary activates smoothly approaching either gate, inside Girls Elem, & aerial
   assert.equal(shouldRenderGirlsCampus('walk', 'outside', -23.0, -25.85), true);
   assert.equal(shouldRenderGirlsCampus('walk', 'outside', -43.5, -3.5), true);
+  assert.equal(shouldRenderGirlsCampus('walk', 'outside', -66.0, -25.85), true);
   assert.equal(shouldRenderGirlsCampus('aerial', 'outside', -1.5, 7.5), true);
+
+  // Girls High School hidden in Boys Yard, East Girls Elementary & indoors; activates near NW gate, inside HS & aerial
+  assert.equal(shouldRenderGirlsHighSchool('walk', 'outside', -1.5, 7.5), false);
+  assert.equal(shouldRenderGirlsHighSchool('walk', 'outside', -43.5, -3.5), false);
+  assert.equal(shouldRenderGirlsHighSchool('walk', 'lobby', -1.5, -25.0), false);
+  assert.equal(shouldRenderGirlsHighSchool('walk', 'outside', -60.0, -25.85), true);
+  assert.equal(shouldRenderGirlsHighSchool('walk', 'outside', -84.0, -8.0), true);
+  assert.equal(shouldRenderGirlsHighSchool('aerial', 'outside', -1.5, 7.5), true);
 
   // Boys campus hidden deep inside Girls Yard and indoors
   assert.equal(shouldRenderBoysCampus('walk', 'outside', -43.5, -3.5), false);
+  assert.equal(shouldRenderBoysCampus('walk', 'outside', -84.0, -8.0), false);
   assert.equal(shouldRenderBoysCampus('walk', 'outside', -28.0, -25.85), true);
   assert.equal(shouldRenderBoysCampus('walk', 'outside', -1.5, 7.5), true);
   assert.equal(shouldRenderBoysCampus('walk', 'lobby', -1.5, -25.0), false);
@@ -423,13 +549,16 @@ test('Iran time-of-day sky solver computes valid Tehran clock, solar arc, and st
   assert.ok(nightSky.sunIntensity < 0.5, 'Night moonlight must be softer than midday sun');
 });
 
-test('5-chapter storyline dashed floor paths stay completely obstacle-free and advance accurately', () => {
-  assert.equal(STORY_CHAPTERS.length, 5);
+test('6-chapter storyline dashed floor paths stay completely obstacle-free and advance accurately', () => {
+  assert.equal(STORY_CHAPTERS.length, 6);
 
   const scenarios: Array<{ id: (typeof STORY_CHAPTERS)[number]['id']; px: number; pz: number; zone: 'outside' | 'lobby' | 'avicenna' }> = [
     { id: 'boys_kids_tour', px: -3.0, pz: 17.5, zone: 'outside' },
     { id: 'boys_sec_tour', px: -6.65, pz: 8.4, zone: 'outside' },
     { id: 'girls_school_tour', px: -3.0, pz: -7.2, zone: 'outside' },
+    { id: 'girls_hs_tour', px: -42.4, pz: 2.5, zone: 'outside' },
+    { id: 'girls_hs_tour', px: -66.5, pz: -25.85, zone: 'outside' },
+    { id: 'enter_avicenna', px: -77.3, pz: -8.4, zone: 'outside' },
     { id: 'enter_avicenna', px: -42.4, pz: -7.5, zone: 'outside' },
     { id: 'enter_avicenna', px: -1.5, pz: -24.0, zone: 'lobby' },
     { id: 'sit_and_portal', px: 4.6, pz: -35.6, zone: 'avicenna' },
@@ -443,7 +572,7 @@ test('5-chapter storyline dashed floor paths stay completely obstacle-free and a
       assert.equal(
         isPointClear(d.x, d.z),
         true,
-        `Storyline dash for ${sc.id} at (${d.x.toFixed(2)}, ${d.z.toFixed(2)}) intersects a solid collider!`
+        `Storyline dash for ${sc.id} (from ${sc.px},${sc.pz}) at (${d.x.toFixed(2)}, ${d.z.toFixed(2)}) intersects a solid collider!`
       );
     }
   }
@@ -452,12 +581,14 @@ test('5-chapter storyline dashed floor paths stay completely obstacle-free and a
   assert.equal(evaluateStoryProgress(0, -3.0, 17.5, 'outside', false, 'boys-kids'), 1);
   // Reaching Boys Secondary plaza advances Chapter 1 -> Chapter 2
   assert.equal(evaluateStoryProgress(1, -3.0, -7.0, 'outside', false), 2);
-  // Clicking a Girls booth advances Chapter 2 -> Chapter 3
-  assert.equal(evaluateStoryProgress(2, -42.4, -7.5, 'outside', false, 'girls-kids'), 3);
-  // Entering Avicenna Hall advances Chapter 3 -> Chapter 4
-  assert.equal(evaluateStoryProgress(3, 5.2, -35.6, 'avicenna', false), 4);
-  // Sitting on any chair jumps to final chapter
-  assert.equal(evaluateStoryProgress(0, 12.0, -35.6, 'avicenna', true), 4);
+  // Clicking a Girls Elementary (girls-kids) booth advances Chapter 2 -> Chapter 3 (girls_hs_tour)
+  assert.equal(evaluateStoryProgress(2, -42.4, 2.5, 'outside', false, 'girls-kids'), 3);
+  // Clicking a Girls High School (girls-secondary) booth advances Chapter 3 -> Chapter 4 (enter_avicenna)
+  assert.equal(evaluateStoryProgress(3, -78.6, -10.5, 'outside', false, 'girls-secondary'), 4);
+  // Entering Avicenna Hall advances Chapter 4 -> Chapter 5 (sit_and_portal)
+  assert.equal(evaluateStoryProgress(4, 5.2, -35.6, 'avicenna', false), 5);
+  // Sitting on any portal chair jumps to final chapter (5)
+  assert.equal(evaluateStoryProgress(0, 12.0, -35.6, 'avicenna', true), 5);
 });
 
 test('player walks seamlessly down exterior حوزه مرکزی stairs through flush SW glass doors into Basement Central Hall', () => {
